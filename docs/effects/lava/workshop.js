@@ -1,10 +1,41 @@
 import { STEP, clamp, key, mould, cavity } from "./bath.js";
 import { LIMIT, UNIT } from "./particles.js";
 
+export function vesselLevel(o) {
+  return o.y - (o.glass ? 0.32 : 0.17) * (1 - clamp((o.count + o.water / UNIT) / LIMIT));
+}
+
+// Both liquids cross the mouth before hitting the contents. Constrain
+// lateral drift inside the walls, even when the vessel is moved mid-pour.
+export function enterVessel(p, o) {
+  if (!o || p.y > o.y + 0.012) return;
+  p.inside = o;
+  const dx = p.x - o.x,
+    dz = p.z - o.z;
+  const limit = o.r * (o.glass ? 0.88 : 0.88 * Math.sqrt(clamp((p.y - o.y + 0.17) / 0.17, 0.04, 1)));
+  const dist = Math.hypot(dx, dz);
+  if (dist > limit) {
+    p.x = o.x + (dx * limit) / dist;
+    p.z = o.z + (dz * limit) / dist;
+    p.vx *= 0.3;
+    p.vz *= 0.3;
+  }
+  return o;
+}
+
 export const extras = ["receiver", "glass", "ice", "wood", "stamp", "break", "dam", "channel"];
 export function workshop(s, particle, voice, flare, puff, rand) {
   const { bath: b, cup: c, stones } = s;
-  const vessel = (x, z, glass = false) => ({ x, z, y: 0, glass, count: 0, heat: 0, r: glass ? 0.15 : 0.21 });
+  const vessel = (x, z, glass = false) => ({
+    x,
+    z,
+    y: 0,
+    glass,
+    water: 0,
+    count: 0,
+    heat: 0,
+    r: glass ? 0.15 : 0.21,
+  });
   function reset() {
     s.vessels = [];
     s.stamp = null;
@@ -26,19 +57,20 @@ export function workshop(s, particle, voice, flare, puff, rand) {
     o.y = b.height(x, z) + (o.glass ? 0.35 : 0.23);
   }
   function intercept(p) {
-    const o = under(p.x, p.z);
-    if (!o || p.y > o.y + 0.012 || p.kind === "spray") return false;
-    if (p.kind === "water") {
-      o.heat = Math.max(0, o.heat - 0.057);
-      puff(o.x, o.y, o.z, true);
-      voice("steam", o.x, o.y, o.z);
-    } else {
-      if (o.count === LIMIT) return false;
-      o.heat = (o.heat * o.count + p.heat) / (o.count + 1);
-      o.count++;
-      s.landed++;
-      voice("land", o.x, o.y, o.z, 0.55);
+    if (p.kind === "spray") return false;
+    const o = enterVessel(p, p.inside || under(p.x, p.z));
+    if (!o || p.y > vesselLevel(o) + 0.012) return false;
+    if (o.count === LIMIT) {
+      p.inside = null;
+      // Release overflow just outside the rim, without adding launch speed.
+      p.x = p.ox = o.x - o.r - 0.03;
+      p.y = p.oy = o.y;
+      return false;
     }
+    o.heat = (o.heat * o.count + p.heat) / (o.count + 1);
+    o.count++;
+    s.landed++;
+    voice("land", o.x, o.y, o.z, 0.55);
     return true;
   }
   function scoop(o) {
@@ -74,8 +106,10 @@ export function workshop(s, particle, voice, flare, puff, rand) {
       b.patch(x, z, 0.167, (i, w) => {
         const amount = b.ice[i] * w;
         b.ice[i] -= amount;
-        if (b.wet[i]) b.T[i] = Math.max(b.T[i], 0.96 * w);
-        else {
+        if (b.wet[i]) {
+          b.shell[i] *= 1 - w;
+          b.T[i] = Math.max(b.T[i], 0.96 * w);
+        } else {
           b.melt[i] += amount;
           b.T[i] = Math.max(b.T[i], b.core[i] * w);
         }
@@ -138,6 +172,10 @@ export function workshop(s, particle, voice, flare, puff, rand) {
         b.ice[i] -= cut;
         if (!b.wet[i]) b.melt[i] += cut;
         b.T[i] = Math.max(b.T[i], w * b.core[i]);
+        if (b.wet[i] && b.shell[i] > 0.01) {
+          b.shell[i] *= 1 - 0.39 * w;
+          b.T[i] += w * 0.09 * (1 - b.T[i]);
+        }
         if (cut > 0) b.stress[i] = w;
       });
       for (const o of stones)
@@ -153,13 +191,12 @@ export function workshop(s, particle, voice, flare, puff, rand) {
       o.core += (o.heat - o.core) * 0.012;
       if (o === s.grab || o.y > b.surface(i) + o.r + 0.02) continue;
       const hot = b.T[i] > 0.36;
-      if (o.ice && hot) {
-        b.disturb(o.x, o.z, 0.245, 0.023, -0.026);
-        if (rand() < 0.43) puff(o.x, o.y, o.z, true);
-        o.r -= 0.0017;
-        voice("steam", o.x, o.y, o.z, 0.72);
+      if (o.ice && b.T[i] > 0.08) s.water.meltIce(o);
+      if (o.soaked > 0) {
+        o.soaked = Math.max(0, o.soaked - STEP * (hot ? 0.21 : 0.045));
+        o.heat *= 0.92;
       }
-      if (o.wood && (hot || o.burn > 0.16)) {
+      if (o.wood && !(o.soaked > 0.15) && (hot || o.burn > 0.16)) {
         o.burn += STEP * 0.24;
         o.heat = 0.63 + rand() * 0.28;
         if (rand() < 0.16) {
@@ -174,6 +211,16 @@ export function workshop(s, particle, voice, flare, puff, rand) {
           o.heat = 0.31;
         }
       }
+      if (o.crust && o.volume > 0 && o.heat > 0.5 && b.wet[i]) {
+        const take = Math.min(o.volume, STEP * 0.0012 * (o.heat - 0.49) * 4);
+        b.pour(o.x, o.z, take, o.heat);
+        o.r *= Math.cbrt(1 - take / o.volume);
+        o.volume -= take;
+        if (o.r < 0.018 && o.volume > 0) {
+          b.pour(o.x, o.z, o.volume, o.heat);
+          o.volume = 0;
+        }
+      }
       if (o.cast && o.heat > 0.55 && b.wet[i]) {
         const take = Math.min(o.volume, UNIT);
         b.pour(o.x, o.z, take, o.heat);
@@ -185,6 +232,10 @@ export function workshop(s, particle, voice, flare, puff, rand) {
     for (let j = s.bubbles.length - 1; j >= 0; j--) {
       const o = s.bubbles[j];
       o.t += STEP;
+      if (b.shell[key(o.x, o.z)] > 0.34) {
+        s.bubbles.splice(j, 1);
+        continue;
+      }
       if (o.t > o.life) {
         s.bubbles.splice(j, 1);
         const y = b.height(o.x, o.z);

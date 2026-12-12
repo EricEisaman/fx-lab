@@ -32,8 +32,8 @@ const steps = [
     "Ciepło",
     "Quench a hot spot",
     "Schłodź lawę",
-    "Pour into the mould. Turn on Core in More, then add water. The front half shows the hottest interior sample, the back shows the surface.",
-    "Wypełnij formę. Włącz Rdzeń w menu Więcej i polej wodą. Przednia połowa pokazuje najgorętszy punkt wnętrza, tylna powierzchnię.",
+    "Fill the mould. Turn on Core in More, then wet just one end. Compare the local core temperature in front with the surface behind it.",
+    "Wypełnij formę. Włącz Rdzeń w menu Więcej i polej tylko jeden koniec. Z przodu zobaczysz temperaturę wnętrza w danym miejscu, z tyłu temperaturę powierzchni.",
   ],
   [
     "SOLID",

@@ -195,6 +195,9 @@ try {
     }
     if (ready.backend === "webgpu")
       assert.ok(counters.bufferUploadBytes <= 8192, name + " bytes " + counters.bufferUploadBytes);
+    assert.equal(counters.readbacks, 0);
+    assert.equal(counters.textureWrites, 0);
+    if (name === "water") console.log("Water contact", counters);
     records.push([name, counters.bufferUploadBytes]);
 
     await evaluate("d.step(0)");
@@ -244,10 +247,14 @@ try {
   await snap("bank");
   await evaluate("l.selectTool('water');d.pointerDown(.41,-.02);run(52)");
   await snap("water");
+  const early = await evaluate("l.getState()");
+  assert.ok(!early.mould.ready && early.mould.solid > 0 && early.mould.solid < early.mould.volume * 0.9);
+  assert.ok(early.water.flight > 0 && early.water.evaporated > 0 && Math.abs(early.water.error) < 1e-8);
+  await evaluate("run(125)");
   await evaluate("d.pointerUp();d.setStep(3);d.setSplit(true,.5);run(18)");
   await snap("heat");
   const cool = await evaluate("l.getState()");
-  assert.ok(cool.landed === 124 && cool.mould.heat < 0.46 && cool.steam > 0);
+  assert.ok(cool.landed === 124 && cool.mould.ready && cool.mould.heat < 0.46 && early.steam > 0);
   await evaluate("l.selectTool('mould');d.pointerDown(.41,0);d.pointerMove(.63,.02);run(20)");
   assert.ok(await evaluate("l.getState().casts===1&&l.getState().grabbed"));
   await evaluate(
@@ -307,7 +314,7 @@ try {
   await evaluate("l.selectTool('water');d.pointerDown(.41,0);run(24)");
   await evaluate("l.setOption('cut',true);l.setOption('macro',true)");
   await snap("core");
-  await evaluate("run(55)");
+  await evaluate("run(156)");
   await evaluate("d.pointerUp();l.setOption('cut',false);l.selectTool('mould');d.pointerDown(.41,0);run(24)");
   assert.ok(await evaluate("l.getState().casts===1&&l.getState().grabbed"), "lift the sealed casting");
   await snap("seal");
@@ -323,6 +330,17 @@ try {
   await evaluate("d.setStep(7);l.selectTool('wood');d.pointerDown(.04,0);d.pointerUp();run(54)");
   await snap("wood");
   assert.ok(await evaluate("l.getState().load>110 && l.getState().vessels[0].count===0"));
+  await evaluate(
+    "d.resetEffect();d.setStep(7);l.selectTool('glass');d.pointerDown(.55,-.22);d.pointerUp();run(15)",
+  );
+  await evaluate("l.selectTool('water');l.setOption('rate',.55);d.pointerDown(.55,-.09);run(100)");
+  await snap("fill");
+  const cup = await evaluate("l.getState()");
+  assert.ok(
+    cup.water.contained > 0 && cup.water.rate === 0.55 && Math.abs(cup.water.error) < 1e-8,
+    JSON.stringify(cup.water),
+  );
+  await evaluate("d.pointerUp()");
   await size(390, 844, true);
   await evaluate("d.resetEffect();d.setHud(true);d.setStep(7);d.setSplit(false);run(28)");
   await snap("mobile");

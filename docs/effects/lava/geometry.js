@@ -1,3 +1,5 @@
+import { LIMIT, UNIT } from "./particles.js";
+import { filmBits, heatBits } from "./film.js";
 import { NX, NZ, N, wx, wz, bank, clamp, mould, terrain, cavity } from "./bath.js";
 
 import { foundry, stream, meniscus } from "./foundry.js";
@@ -221,20 +223,27 @@ export function geometry() {
 // 8 B per vertex. Height has 16 bits, followed by temperature, coverage,
 // octant slopes and advected material coordinates. No CPU texture uploads.
 export function packSurface(b, p) {
+  const head = (i) => b.surface(i) + b.film.depth[i];
   for (let i = 0; i < N; i++) {
     const j = i * 8,
       l = i % NX ? i - 1 : i,
       r = i % NX < NX - 1 ? i + 1 : i;
-    const h = Math.round(clamp((b.surface(i) + 0.25) * 0.66) * 65535);
-    const x = (b.surface(l) - b.surface(r)) * 10,
-      z = (b.surface(i < NX ? i : i - NX) - b.surface(Math.min(N - 1, i + NX))) * 10;
+    const h = Math.round(clamp((head(i) + 0.25) * 0.66) * 65535);
+    const x = (head(l) - head(r)) * 10,
+      z = (head(i < NX ? i : i - NX) - head(Math.min(N - 1, i + NX))) * 10;
     const inv = 126 / Math.sqrt(1 + x * x + z * z);
     p[j] = h >> 8;
     p[j + 1] = h & 255;
     p[j + 2] = clamp(b.T[i] / 1.3) * 255;
-    p[j + 3] = b.wet[i] ? 255 : Math.round(clamp((b.melt[i] + b.ice[i]) * 450) * 255);
+    p[j + 3] = (b.wet[i] ? 128 : b.molten(i) ? 64 : 0) + filmBits(b, i);
     p[j + 4] = 127 + x * inv;
     p[j + 5] = 127 + z * inv;
+    if (!b.wet[i]) {
+      const bits = heatBits(b, i);
+      p[j + 6] = bits & 255;
+      p[j + 7] = bits >> 8;
+      continue;
+    }
     p[j + 6] = 127 + clamp(b.dx[i] * 205, -126, 126);
     p[j + 7] = 127 + clamp(b.dz[i] * 205, -126, 126);
   }
@@ -430,12 +439,17 @@ export function instances(shapes) {
         }
       }
     } else if (s.tool === "water") {
-      const p = offset(base, 0.14, 0.57, 0.03);
-      const th = active ? 2.16 : 0.42;
+      const p = s.water.jug.center,
+        th = s.water.jug.angle;
       const axis = add(mul(up, Math.cos(th)), r, -Math.sin(th)),
         side = cross(axis, d);
       put("jug", p, mul(side, 0.128), mul(axis, 0.197), mul(d, 0.128), brass);
       put("rim", add(p, axis, 0.184), mul(side, 0.081), mul(axis, 0.121), mul(d, 0.081), iron);
+      // Copper collar, handle and a glint inside the pouring lip.
+      put("rim", add(p, axis, 0.131), mul(side, 0.069), mul(axis, 0.092), mul(d, 0.069), iron);
+      put("rim", add(p, axis, -0.119), mul(side, 0.115), mul(axis, 0.12), mul(d, 0.115), iron);
+      if (s.water.jug.flow > 0)
+        put("drop", add(p, axis, 0.172), mul(side, 0.057), mul(axis, 0.018), mul(d, 0.057), water);
       handle(add(p, d, 0.081), offset(p, 1.42, 0.15, 1.53), 0);
     } else if (s.tool === "stone" && !s.held && s.age > 0.85) {
       at("pebble", offset(base, 0, 0.42, 0), [0.116, 0.13, 0.128], rock);
@@ -475,8 +489,22 @@ export function instances(shapes) {
         at("rim", p, [o.r, o.r, o.r], brass);
         link(add(p, right, -0.19), add(p, right, -0.72), 0.032, leather);
       }
+      if (o.water > 0) {
+        const f = o.water / (LIMIT * UNIT),
+          h = o.count / LIMIT,
+          depth = o.glass ? 0.32 : 0.17;
+        const radius = o.r * (o.glass ? 0.9 : 0.9 * Math.pow(h + f, 0.33));
+        at(
+          o.glass ? "rod" : "drop",
+          add(p, up, depth * (h + f * 0.5 - 1)),
+          [radius, 0.51 * depth * f, radius],
+          water,
+          0,
+          0.49,
+        );
+      }
       if (o.count > 0) {
-        const h = o.count / 124,
+        const h = o.count / LIMIT,
           depth = o.glass ? 0.32 : 0.17;
         at(
           o.glass ? "rod" : "drop",
@@ -547,7 +575,7 @@ export function instances(shapes) {
           at("seal", [o.x, o.y - o.r * 0.76 + top + 0.006, o.z], [0.147, 0.007, 0.147], brass, 0.58);
       } else if (o.wood) {
         at("box", pos(o), [0.061, 0.059, 0.19], 13, o.burn);
-        if (o.burn > 0)
+        if (o.burn > 0 && !(o.soaked > 0.15))
           for (let k = -1; k <= 1; k++) {
             const a = add(pos(o), front, k * 0.081);
             link(
@@ -567,6 +595,21 @@ export function instances(shapes) {
       }
     }
     stream(s, put, at, stage);
+    for (const o of s.water.drops) {
+      link(pos(o), [o.x + o.vx * 0.016, o.y + o.vy * 0.016, o.z + o.vz * 0.016], o.r, water, 0, "drop");
+    }
+    for (const o of s.water.ripples) {
+      const size = 0.018 + o.t * (o.hot ? 0.32 : 0.44);
+      at(
+        "rim",
+        [o.x, o.y + 0.006, o.z],
+        [size, 0.093 * (1 - o.t / 0.38) * o.energy, size],
+        water,
+        0,
+        0.7,
+        o.t,
+      );
+    }
     const samples = [];
     let spray = 0;
     for (const o of s.particles) {
@@ -600,7 +643,7 @@ export function instances(shapes) {
           view.fwd,
           o.steam ? MAT.steam : MAT.smoke,
           o.t,
-          0,
+          o.strength ?? 1,
           o.t,
         );
       }

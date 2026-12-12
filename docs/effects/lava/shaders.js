@@ -58,8 +58,17 @@ const vsBody = `
     p.y=(pack0.x*65280.0+pack0.y*255.0)/43253.1-0.25;
     vec2 g=(pack1.xy*255.0-vec2(127.0))/126.0;
     n=normalize(vec3(g.x,sqrt(max(0.001,1.0-dot(g,g))),g.y));
-    props=vec4(0.0,pack0.z*1.3,pack0.w,0.0);
-    flow=(pack1.zw*255.0-vec2(127.0))/205.0;
+    float packedMask=floor(pack0.w*255.+.5);
+    float cls=floor(packedMask/64.);
+    float wet=fract(packedMask/16.)*(16./15.);
+    props=vec4(0.,pack0.z*1.3,cls,wet);
+    flow=pack1.zw;
+    if(cls>1.5){flow=(pack1.zw*255.0-vec2(127.0))/205.0;}
+  }
+  if(a.w>5.5&&a.w<6.5&&c.w>.65){
+    float angle=point.x*3.+point.z*2.;
+    float scale=1.+.069*sin(angle*4.+d.w*13.)+.052*sin(7.*angle-d.w*9.);
+    p=d.xyz+(p-d.xyz)*scale;
   }
   if(a.w>16.5){
     float index=floor((point.y+2.)*.25);
@@ -251,7 +260,19 @@ const body = `
     if(stage<1.0&&m.z>0.6){discard;}
     if(stage>=1.0&&m.w>.5){discard;}
   }else if(m.x<6.5){
-    color=vec3(0.16,0.63,0.92)+vec3(pow(1.0-abs(dot(view,n)),1.6));
+    float ripple=noise2(vec2(p.y*26.+t*9.,p.x*81.+p.z*73.));
+    float edge=pow(1.-sat(abs(dot(view,n))),1.8);
+    vec3 shine=reflect(-view,normalize(n+vec3(ripple-.5,grain-.5,.0)*.26));
+    float sky=smoothstep(.18,.72,shine.y);
+    float glint=pow(sat(dot(shine,normalize(vec3(-.6,.52,.45)))),12.);
+    color=mix(vec3(.016,.052,.09),vec3(.39,.66,.89),sky)*(.48+ripple*.37);
+    color+=vec3(.95,.29,.067)*max(0.,-shine.y)*(.24+lake);
+    color+=vec3(.68,.87,1.)*(glint*1.57+edge*.51+.1*ripple);
+    alpha=.66;
+    if(m.z>.62&&m.z<.78){
+      if(fine*.16+grain<.28+m.w*.92){discard;}
+      color*=1.1-m.w*2.;
+    }
   }else if(m.x<8.5){
     if(stage<6.0){discard;}
     float a=fbm(uv*2.7+vec2(m.w*0.44,-m.w*1.12)+p.xz*1.2);
@@ -262,10 +283,10 @@ const body = `
       float depthWeight=max(0.0,1.0-dot(v,v));
       density+=depthWeight*noise2(p.xz*4.3+vec2(k*1.1,p.y*5.0-t*.5)+v.xy*2.9)*.54;
     }
-    float fade=smoothstep(0.0,0.21,m.w)*(1.0-smoothstep(0.35,2.4,m.w));
+    float fade=smoothstep(0.0,0.12,m.w)*(1.0-smoothstep(0.35,2.4,m.w));
     alpha=(1.0-exp(-density*(.51+a)))*fade;
     color=vec3(0.24,0.144,0.114)+firelight*0.78;
-    if(m.x>7.5){color=vec3(0.44,0.52,0.59)+firelight;alpha*=.205*smoothstep(.22,1.67,distance(u.eye.xyz,p));}
+    if(m.x>7.5){color=vec3(0.44,0.52,0.59)+firelight;alpha*=.169*(.36+.64*m.z)*smoothstep(.22,1.67,distance(u.eye.xyz,p));}
     else{alpha*=0.47;}
   }else if(m.x<9.5){
     if(stage<6.0){discard;}
@@ -290,7 +311,7 @@ const body = `
   if(coverage>0.0){
     vec2 drift=uv;
     float liquid=smoothstep(0.19,0.66,heat);
-    if(m.x>4.5){drift=vec2(0.0);}
+    if(m.x>4.5||m.z<1.5){drift=vec2(0.0);}
     vec2 plane=st+drift*0.73;
     float clock=t*0.14*liquid;
     vec2 warp=vec2(fbm(plane*2.9+vec2(clock,0.0)),fbm(plane*2.6+vec2(5.5,clock)));
@@ -313,8 +334,17 @@ const body = `
     float fissures=exp(-92.0*abs(micro-.48));
     plates+=fire(heat*.91)*fissures*(.13+.25*fold)*liquid;
     vec3 col=mix(fluid,plates,crust);
+    if(m.x<.5){
+      float shell=1.-smoothstep(.24,.51,heat);
+      float fractures=1.-smoothstep(.001,.036,abs(noise2(st*17.+vec2(grain*.68))-.51));
+      float buried=.65;
+      if(m.z<1.5){buried=uv.x*1.3;fractures*=.24+uv.y*1.27;}
+      vec3 dark=vec3(.039,.042,.053)*(.26+fold*.53+fine*.22)+vec3(.051,.042,.033)*grain;
+      dark+=fire(buried)*fractures*(.16+.42*grain)*smoothstep(.1,.79,grain);
+      col=mix(col,dark,shell);
+    }
     if(u.info.z>.5&&m.x<.5&&p.x>.874&&p.x<1.244&&abs(p.z-.02)<.397){
-      if(p.z>.02){heat=u.info.w;col=fire(heat)*(.7+.38*grain);}
+      if(p.z>.02){heat=uv.x*1.3;col=fire(heat)*(.7+.38*grain);}
       if(abs(p.z-.02)<.005){col=vec3(.32,1.29,1.2);}
     }
     if(stage<1.0){
@@ -333,6 +363,18 @@ const body = `
       if(stage>6.5){col+=firelight*(0.047*crust+0.021);}
     }
     color=mix(color,col*ao,coverage);
+  }
+  if(m.x<.5&&m.w>.005&&stage>=4.0&&u.clock.w<.5){
+    float wet=smoothstep(.015,.39,m.w+.085*(grain-.5));
+    float pool=smoothstep(.25,.91,m.w);
+    vec3 wn2=normalize(mix(bump,n,.78)+vec3(.08,-.013,.115)*(noise2(st*49.+vec2(t*.54,-t*.77))-.5));
+    vec3 reflection=reflect(-view,wn2);
+    float streak=pow(sat(dot(reflection,normalize(vec3(-.24,.81,-.55)))),19.);
+    float sideLight=pow(1.-sat(abs(dot(wn2,view))),2.);
+    vec3 coat=vec3(.009,.021,.036)+.51*color+vec3(.015,.029,.052)*smoothstep(.1,.92,reflection.y);
+    coat+=vec3(.58,.78,1.)*(.39*streak*streak*streak+.54*sideLight)*(.06+.94*pool);
+    coat+=vec3(.28,.067,.013)*(.24+lake)*(1.-smoothstep(-.4,.51,reflection.y));
+    color=mix(color,coat,wet*(1.-smoothstep(.36,.77,heat)));
   }
   if(stage<7.0&&coverage<0.1&&m.x<6.0){color*=0.71;}
   if(u.clock.w>0.5&&m.x<10.5){
@@ -388,6 +430,12 @@ const postBody = `
   vec3 ray=u.fwd.xyz+u.right.xyz*slope.x+u.up.xyz*slope.y;
   vec3 start=ray*linearZ(uv);
   vec3 normal=normalize(cross(dFdx(start),dFdy(start)));
+  if(stage>4.5&&u.clock.w<.5&&abs(tag(uv)-.66)<.009){
+    vec2 bend=vec2(dot(normal,u.right.xyz),dot(normal,u.up.xyz)*screenSign());
+    vec2 walk=bend*texel*(7.+4.*sin(uv.y*109.+u.clock.x*8.));
+    vec3 transmitted=readScene(clamp(uv+walk,vec2(.001),vec2(.999)),.6);
+    c=c*.86+transmitted*vec3(.38,.47,.54);
+  }
   if(stage>6.5&&u.clock.w<.5&&abs(tag(uv)-.47)<.014){
     vec3 bounce=reflect(normalize(ray),normal);
     for(float k=1.;k<10.;k+=1.){

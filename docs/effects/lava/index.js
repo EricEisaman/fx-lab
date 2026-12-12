@@ -1,4 +1,4 @@
-import { N, STEP, wx, wz, key } from "./bath.js";
+import { N, STEP, wx, wz } from "./bath.js";
 import { createModel } from "./model.js";
 import { geometry, instances, packSurface, add, cross } from "./geometry.js";
 import { makeGPU } from "./webgpu.js";
@@ -19,7 +19,9 @@ function camera(cam, w, h) {
   const th = Math.tan((cam.fovDeg * Math.PI) / 360) * Math.max(1, 1.02 / aspect);
   return { eye: add(cam.focus ?? [0, cam.lookY, 0.07], fwd, -scale), right, up, fwd, th, aspect };
 }
-function point(x, y, w, h, cam, bath) {
+function point(x, y, w, h, cam, s) {
+  const assess = s.tool === "water" || s.tool === "ladle" || (s.tool === "tongs" && !s.grab);
+  const height = (x, z) => (assess ? s.water.solidAt(x, z, true).level : s.bath.height(x, z));
   const v = camera(cam, w, h),
     dir = add(add(v.fwd, v.right, x * v.th * v.aspect), v.up, y * v.th);
   if (dir[1] >= -0.01) return null;
@@ -31,16 +33,23 @@ function point(x, y, w, h, cam, bath) {
   for (let t = t0; t <= end; t += 0.026) {
     const p = at(t);
     if (Math.abs(p[0]) > 2.31 || Math.abs(p[2]) > 1.92) continue;
-    if (p[1] > bath.height(p[0], p[2])) continue;
+    if (p[1] > height(p[0], p[2])) continue;
     let lo = t - 0.026,
       hi = t;
     for (let i = 0; i < 5; i++) {
       const m = (lo + hi) * 0.5,
         q = at(m);
-      if (q[1] > bath.height(q[0], q[2])) lo = m;
+      if (q[1] > height(q[0], q[2])) lo = m;
       else hi = m;
     }
     const hit = at(hi);
+    if (assess) {
+      const o = s.water.solidAt(hit[0], hit[2], true).best;
+      // An elevated opening projects onto ground behind the glass. Aim at
+      // its interior when the ray reaches the mouth or the near wall.
+      if (o && "count" in o && s.tool !== "tongs")
+        return [o.x + 0.48 * (hit[0] - o.x), o.z + 0.48 * (hit[2] - o.z)];
+    }
     return [hit[0], hit[2]];
   }
   return null;
@@ -103,7 +112,7 @@ export async function createLavaEffect(gl, opts) {
       width,
       height,
       lastCamera,
-      s.bath,
+      s,
     );
     if (v) s.aim(...v);
   }
@@ -123,6 +132,7 @@ export async function createLavaEffect(gl, opts) {
       temperature: s.cup.heat,
       landed: s.landed,
       balance: s.balance(),
+      water: { ...s.water.stats(), rate: s.rate, dose: s.water.jug.dose, flow: s.water.jug.flow },
       mould: s.bath.cast(),
       casts: s.casts,
       stones: s.stones.length,
@@ -214,7 +224,7 @@ export async function createLavaEffect(gl, opts) {
     onPointerDown(x, y, w, h, st, cam) {
       cam = focus(cam);
       if (s.tool === "orbit" || paused) return false;
-      const v = point(x, y, w, h, cam, s.bath);
+      const v = point(x, y, w, h, cam, s);
       if (!v) return false;
       ui.close();
       s.press(...v);
@@ -223,7 +233,7 @@ export async function createLavaEffect(gl, opts) {
     },
     onPointerMove(x, y, w, h, st, cam) {
       cam = focus(cam);
-      const v = point(x, y, w, h, cam, s.bath);
+      const v = point(x, y, w, h, cam, s);
       if (v && s.held) s.aim(...v);
     },
     onPointerUp(id, cancelled = false) {
@@ -305,21 +315,7 @@ export async function createLavaEffect(gl, opts) {
       }
       const flow = s.particles.find((p) => !p.held && p.kind === "lava");
       frame.set(flow ? [flow.x, flow.y, flow.z, flow.heat * 0.026] : [0, 0, 0, 0], 32);
-      frame.set(
-        [
-          s.x,
-          s.y,
-          s.z,
-          s.tool === "orbit"
-            ? 0
-            : s.wind > 0.2
-              ? -s.wind
-              : s.tool === "water" && (s.held || s.latch > 0) && s.bath.molten(key(s.x, s.z))
-                ? 2
-                : 1,
-        ],
-        36,
-      );
+      frame.set([s.x, s.y, s.z, s.tool === "orbit" ? 0 : s.wind > 0.2 ? -s.wind : 1], 36);
       const groups = batch(s, view, stage);
       const uploaded = backend.draw(frame, dirty ? packed : null, groups, s.bath);
       work = {

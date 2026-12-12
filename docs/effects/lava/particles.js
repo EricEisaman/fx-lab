@@ -164,7 +164,7 @@ export function createParticles(bath, emit, method) {
           continue;
         }
         const floor = bath.height(p.x, p.z);
-        if (p.y < floor + 0.016 || p.age > 2) {
+        if (!p.inside && (p.y < floor + 0.016 || p.age > 2)) {
           list.splice(i, 1);
           const j = key(p.x, p.z);
           if (p.kind === "lava") {
@@ -177,8 +177,7 @@ export function createParticles(bath, emit, method) {
             );
             bath.disturb(p.x, p.z, 0.115, -p.vy * 0.022, 0, p.vx * 0.03, p.vz * 0.03);
           }
-          if (p.kind === "water") bath.quench(p.x, p.z);
-          emit(p.kind === "water" ? "steam" : "land", p.x, floor, p.z, bath.T[j], p.kind);
+          emit("land", p.x, floor, p.z, bath.T[j], p.kind);
           continue;
         }
       }

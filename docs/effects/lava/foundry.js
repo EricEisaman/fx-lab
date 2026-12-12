@@ -1,3 +1,5 @@
+import { vesselLevel } from "./workshop.js";
+import { clamp } from "./bath.js";
 import { mark } from "./mark.js";
 
 // Static chains, rim hooks, resting tools and a cut-stone spillway.
@@ -103,6 +105,7 @@ export function foundry(shape) {
 // depends on local mass flux. Gaps after a pinch-off stay disconnected.
 export function stream(s, put, at, stage) {
   const list = s.particles.filter((p) => !p.held && p.kind !== "spray");
+  list.push(...s.water.jet);
   const child = new Set(list.map((p) => p.link));
   const point = (p) => [p.x, p.y, p.z];
   for (const end of list) {
@@ -112,13 +115,26 @@ export function stream(s, put, at, stage) {
     const water = end.kind === "water",
       mat = water ? 6 : 5;
     if (chain.length === 1 || stage === 0) {
-      for (const p of chain)
-        at("drop", point(p), water ? [0.015, 0.026, 0.015] : [0.028, 0.036, 0.028], mat, p.heat);
+      for (const p of chain) {
+        const r = water ? Math.cbrt(p.amount * 0.155) : 0.028;
+        at("drop", point(p), [r, r * (water ? 1.54 : 1.28), r], mat, p.heat);
+      }
       continue;
     }
-    const bottom = s.bath.height(end.x, end.z);
+    const bottom = end.inside
+      ? vesselLevel(end.inside)
+      : water
+        ? s.water.solidAt(end.x, end.z).level
+        : s.bath.height(end.x, end.z);
     const origin = point(end);
-    if (origin[1] - bottom < 0.088 && end.vy < 0) origin[1] = bottom;
+    if (origin[1] - bottom < (water ? 0.053 : 0.088) && end.vy < 0) {
+      if (water) {
+        const dt = (origin[1] - bottom) / -end.vy;
+        origin[0] += end.vx * dt;
+        origin[2] += end.vz * dt;
+      }
+      origin[1] = bottom;
+    }
     const knots = [origin],
       widths = [];
     let mass = 0;
@@ -131,6 +147,8 @@ export function stream(s, put, at, stage) {
         a = knots.at(-1);
       if (next)
         for (const [i, k] of ["x", "y", "z"].entries()) q[i] = q[i] * 0.5 + (prev[k] + next[k]) * 0.25;
+      else if (water && typeof p.trail === "number" && p.age < 0.025 && s.water.jug.flow > 0)
+        q.splice(0, 3, ...s.water.jug.lip);
       else if (!water && s.mode === "pour" && p.age < 0.027) {
         const c = s.cup;
         q[0] = c.x - 0.224 * Math.cos(c.angle) * c.rx;
@@ -138,10 +156,14 @@ export function stream(s, put, at, stage) {
         q[1] = c.y - 0.224 * Math.sin(c.angle);
       }
       const dist = Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2]);
-      if (dist < 0.066 && next) continue;
+      if (dist < (water ? 0.042 : 0.066) && next) continue;
       if (dist < 0.005) break;
       const r = water
-        ? 0.014
+        ? clamp(
+            Math.sqrt(((p.amount + prev.amount) * 0.5 * mass) / (Math.PI * Math.max(0.017, dist))),
+            0.003,
+            0.033,
+          )
         : Math.min(0.052, Math.sqrt((mass * 0.00018) / (Math.PI * Math.max(0.019, dist))) * 0.85) *
           (1 - 0.32 * (p.stretch || 0));
       widths.push(r);

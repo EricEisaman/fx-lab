@@ -1,7 +1,8 @@
+import { filmBits, heatBits } from "./film.js";
 import { N, NX, createBath, clamp } from "./bath.js";
 
 // Two-cell anchors couple the deterministic contact solver to a resident
-// displacement field. Only changed dry cells go into the scatter queue.
+// displacement field. Only changed shore and detail cells are scattered.
 export function fieldCodec() {
   const initial = createBath(),
     anchors = [],
@@ -14,7 +15,7 @@ export function fieldCodec() {
       map[i * 2] = anchors.length;
     }
   function dry(b, i) {
-    const height = Math.round(clamp((b.surface(i) + 0.25) * 0.66) * 2047);
+    const height = Math.round(clamp((b.surface(i) + b.film.depth[i] + 0.25) * 0.66) * 2047);
     return (
       (i |
         (height << 13) |
@@ -25,11 +26,13 @@ export function fieldCodec() {
   }
   for (const i of initial.shore) map[2 * i + 1] = previous[i] = dry(initial, i);
   for (const i of initial.water) map[2 * i + 1] = 1;
-  let cursor = 0;
+  let cursor = 0,
+    filmCursor = 0;
+  const lastFilm = new Uint32Array(N);
   function encode(b, bytes) {
     let n = 1;
     for (const i of anchors) {
-      const h = Math.round(clamp((b.surface(i) + 0.128) * 2) * 255);
+      const h = Math.round(clamp((b.surface(i) + b.film.depth[i] + 0.128) * 2) * 255);
       packet[n++] =
         h |
         (Math.round(clamp(b.T[i] / 1.3) * 255) << 8) |
@@ -37,7 +40,9 @@ export function fieldCodec() {
         (Math.round(127 + clamp(b.dz[i] * 205, -126, 126)) << 24);
     }
     const start = n;
-    for (let k = 0; k < initial.shore.length && n * 4 + 4 <= bytes; k++) {
+    // Leave room for water and heat even if the whole bank is changing.
+    const shoreLimit = start + Math.floor(0.75 * (Math.floor(bytes / 4) - start));
+    for (let k = 0; k < initial.shore.length && n < shoreLimit; k++) {
       const i = initial.shore[cursor];
       cursor = (cursor + 1) % initial.shore.length;
       const next = dry(b, i);
@@ -46,7 +51,19 @@ export function fieldCodec() {
         previous[i] = next;
       }
     }
-    packet[0] = n - start;
+    const main = n - start;
+    // Index, moisture and steam use 19 bits. Six-bit temperature and
+    // seven-bit stress fit alongside them, at four bytes per changed site.
+    for (let k = 0; k < N && n * 4 + 4 <= bytes && n < packet.length; k++) {
+      const i = filmCursor;
+      filmCursor = (filmCursor + 1) % N;
+      const extra = b.wet[i] ? 0 : heatBits(b, i);
+      const bits = filmBits(b, i) | (((extra >> 2) & 63) << 6) | ((extra >> 9) << 12);
+      if (bits === lastFilm[i]) continue;
+      lastFilm[i] = bits;
+      packet[n++] = (i | (bits << 13)) >>> 0;
+    }
+    packet[0] = main | ((n - start - main) << 16);
     return packet.subarray(0, n);
   }
   return { map, encode, count: anchors.length };
@@ -57,6 +74,7 @@ export async function makeField(device, buffer, module, group, field) {
     { map, encode, count } = fieldCodec();
   const input = buffer((N + 1) * 4, B.STORAGE),
     cells = buffer(map.byteLength, B.STORAGE, map),
+    detail = buffer(N * 4, B.STORAGE),
     a = buffer(N * 16, B.STORAGE),
     b = buffer(N * 16, B.STORAGE);
   const source = `
@@ -65,11 +83,14 @@ export async function makeField(device, buffer, module, group, field) {
  @group(0) @binding(2) var<storage,read> prev:array<vec4f>;
  @group(0) @binding(3) var<storage,read_write> next:array<vec4f>;
  @group(0) @binding(4) var<storage,read_write> surface:array<vec2u>;
+ @group(0) @binding(5) var<storage,read_write> detail:array<u32>;
  @compute @workgroup_size(64)
  fn scatter(@builtin(global_invocation_id) id:vec3u){
-   if(id.x>=packet[0]){return;}
+   let main=packet[0]&65535u;
+   if(id.x>=main+(packet[0]>>16u)){return;}
    let bits=packet[id.x+${count + 1}u];
-   cells[bits&8191u].y=bits;
+   if(id.x<main){cells[bits&8191u].y=bits;}
+   else{detail[bits&8191u]=bits>>13u;}
  }
  fn anchor(i:u32)->vec4f{
    let j=cells[i].x;
@@ -116,8 +137,11 @@ export async function makeField(device, buffer, module, group, field) {
                next[max(97u,i)-97u].x-next[min(i+97u,${N - 1}u)].x)*10.0;
    let n=(vec2f(127.0)+126.0*normalize(vec3f(g,1.0)).xy)/255.0;
    let h=u32(clamp((v.x+.25)*43253.1,0.0,65535.0));
-   let mask=select(0u,255u,wet||(bits>>31u)>0u);
-   let flow=select(32639u,u32(v.w),wet);
+   let d=detail[i];
+   let mask=select((bits>>31u)*64u,128u,wet)+(d&63u);
+   let core=((d>>6u)&63u)*255u/63u;
+   let stress=((d>>12u)&127u)*255u/127u;
+   let flow=select(core|(stress<<8u),u32(v.w),wet);
    surface[i]=vec2u((h>>8u)|((h&255u)<<8u)|(u32(v.z*255.0)<<16u)|(mask<<24u),pack4x8unorm(vec4f(n,0.0,0.0))|(flow<<16u));
  }`;
   const code = module(source);
@@ -127,18 +151,25 @@ export async function makeField(device, buffer, module, group, field) {
     evolve = await pipeline("evolve"),
     pack = await pipeline("pack");
   const resource = (buffer) => ({ buffer });
-  const apply = group(scatter, resource(input), resource(cells));
+  const bindings = (pipeline, entries) =>
+    device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: entries.map(([binding, b]) => ({ binding, resource: resource(b) })),
+    });
+  const apply = bindings(scatter, [
+    [0, input],
+    [1, cells],
+    [5, detail],
+  ]);
   const pairs = [a, b].map((src, i) => {
     const dst = i ? a : b;
     const update = group(evolve, ...[input, cells, src, dst].map(resource));
-    const finish = device.createBindGroup({
-      layout: pack.getBindGroupLayout(0),
-      entries: [
-        { binding: 1, resource: resource(cells) },
-        { binding: 3, resource: resource(dst) },
-        { binding: 4, resource: resource(field) },
-      ],
-    });
+    const finish = bindings(pack, [
+      [1, cells],
+      [3, dst],
+      [4, field],
+      [5, detail],
+    ]);
     return { update, finish };
   });
   let read = 0;
@@ -156,7 +187,7 @@ export async function makeField(device, buffer, module, group, field) {
       pass.dispatchWorkgroups(Math.ceil(n / 64));
     }
     const { update, finish } = pairs[read];
-    run(scatter, apply, Math.max(1, data[0]));
+    run(scatter, apply, Math.max(1, (data[0] & 65535) + (data[0] >>> 16)));
     run(evolve, update, N);
     run(pack, finish, N);
     pass.end();

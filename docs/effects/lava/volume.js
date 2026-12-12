@@ -17,7 +17,7 @@ export async function makeVolume(device, module, group, params, field, sampler) 
  }
  fn energy(i:u32)->f32{
    let cell=unpack4x8unorm(field[i].x);
-   return cell.z*cell.z*cell.z*cell.w;
+   return cell.z*cell.z*cell.z*step(.24,cell.w);
  }
  @compute @workgroup_size(4,4,4)
  fn main(@builtin(global_invocation_id) id:vec3u){
@@ -37,7 +37,8 @@ export async function makeVolume(device, module, group, params, field, sampler) 
     let h=surface.x/.66-.25;
     let above=pos.y-h;
     let emitting=1.-smoothstep(.0,.21,abs(above-.09));
-    let wet=step(1.5,u[9].w)*exp(-dot(mouse,mouse)*24.)*emitting;
+    let boiling=f32((field[i].x>>28u)&3u)/3.;
+    let wet=boiling*emitting;
     let smoke=clamp(old.x*exp(-dt*1.31)+dt*emitting*hot*(.37+.18*sin(pos.x*9.+t)),0.,1.);
     let steam=clamp(old.y*exp(-dt*1.92)+dt*wet*3.4,0.,1.);
     let torch=deposit(pos,u[6])+deposit(pos,u[7])+deposit(pos,u[8])+deposit(pos,u[10])+deposit(pos,u[11]);

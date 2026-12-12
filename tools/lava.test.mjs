@@ -39,6 +39,13 @@ test("tap, pour, cool, extract and scoop with a visible withdrawal strand", () =
   s.select("water");
   s.press(...mould);
   advance(s, 82);
+  const mid = s.bath.cast();
+  assert.ok(!mid.ready && mid.solid > mid.volume * 0.3 && mid.solid < mid.volume * 0.9);
+  for (let k = 0; k < 110; k++) {
+    s.aim(mould[0], mould[1] + 0.285 * Math.sin((k * Math.PI) / 36));
+    s.step();
+  }
+  assert.ok(s.bath.cast().ready);
   assert.ok(s.smoke.some((p) => p.steam));
   s.release();
   assert.ok(s.bath.cast().heat < 0.46);
@@ -110,7 +117,8 @@ test("disturbance, cooling, pickup, splash, bellows and cancellation", () => {
   assert.ok(s.bath.T[i] < 0.24);
   s.select("tongs");
   s.press(-0.51, 0);
-  assert.ok(s.grab?.crust);
+  assert.ok(s.grab?.crust && s.grab.volume > 0);
+  assert.ok(Math.abs(s.balance().error) < 1e-7);
   s.aim(0.88, 0.76);
   advance(s, 54);
   s.release();
@@ -194,7 +202,7 @@ test("hot cores block early extraction, stamp and fill profile travel with the c
   assert.equal(s.casts, 0);
   s.select("water");
   s.press(...mould);
-  advance(s, 72);
+  advance(s, 150);
   s.release();
   const c = s.bath.cast();
   assert.ok(c.ready);
@@ -320,4 +328,215 @@ test("grip and manual tilt alter the result of the same gesture", () => {
   s.press(-0.5, 0);
   advance(s, 4);
   assert.ok(s.fractures > 0 && s.stones.length > 1);
+});
+
+const checkWater = (s) => {
+  const w = s.water.stats();
+  assert.ok(Math.abs(w.error) < 1e-8, JSON.stringify(w));
+  assert.ok(s.bath.film.depth.every((v) => Number.isFinite(v) && v >= 0));
+  return w;
+};
+test("a tap, a sustained pour and a one-sided pour make different castings", () => {
+  function cool(z, ticks) {
+    const s = createModel();
+    tap(s, ...mould);
+    advance(s, 138);
+    s.select("water");
+    s.press(mould[0], z);
+    advance(s, ticks);
+    s.release();
+    advance(s, 52 - ticks);
+    checkWater(s);
+    return s;
+  }
+  const tapOnly = cool(0.02, 0),
+    full = cool(0.02, 52),
+    end = cool(-0.31, 52);
+  const a = tapOnly.bath.cast(),
+    b = full.bath.cast(),
+    c = end.bath.cast();
+  assert.ok(a.solid < a.volume * 0.015 && tapOnly.water.stats().supplied < 0.00025);
+  assert.ok(b.solid > b.volume * 0.15 && b.solid < b.volume * 0.5 && !b.ready);
+  assert.ok(c.solid < b.solid && end.bath.T[key(1.06, -0.31)] < 0.27 && end.bath.T[key(1.06, 0.31)] > 0.8);
+  const middle = key(...mould);
+  assert.ok(full.bath.T[middle] + 0.02 < full.bath.core[middle]);
+  assert.ok(tapOnly.bath.T[middle] > full.bath.T[middle] + 0.25);
+  advance(tapOnly, 110);
+  assert.equal(tapOnly.water.boiling, 0);
+  assert.ok(!tapOnly.bath.cast().ready);
+});
+test("water waits for aim, falls after release and only hisses at a hot contact", () => {
+  const sounds = [];
+  const s = createModel((...args) => sounds.push(args));
+  s.select("water");
+  const target = [1.51, 0.71];
+  tap(s, ...target);
+  advance(s, 13);
+  assert.equal(s.water.stats().supplied, 0);
+  advance(s, 15);
+  assert.ok(s.water.stats().flight > 0);
+  assert.equal(s.water.stats().retained, 0);
+  s.select("rod");
+  advance(s, 44);
+  const wet = checkWater(s);
+  assert.ok(wet.retained > 0 && wet.flight === 0);
+  assert.ok(s.bath.film.stain[key(...target)] > 0);
+  assert.ok(sounds.some(([k]) => k === "trickle") && sounds.some(([k]) => k === "splash"));
+  assert.ok(!sounds.some(([k]) => k === "steam"));
+  s.reset();
+  assert.equal(checkWater(s).supplied, 0);
+  assert.ok(s.bath.film.stain.every((v) => v === 0));
+  s.select("water");
+  s.press(-0.28, 0.08);
+  advance(s, 10);
+  assert.equal(s.water.boiling, 0);
+  advance(s, 24);
+  assert.ok(sounds.some(([k, x, y, z]) => k === "steam" && Math.hypot(x + 0.28, z - 0.08) < 0.2));
+});
+test("flow dial spans drips to a stream even for a tap at a distant target", () => {
+  const dose = (rate) => {
+    const s = createModel();
+    s.select("water");
+    s.rate = rate;
+    tap(s, 1.9, -1.6);
+    advance(s, 112);
+    return checkWater(s).supplied;
+  };
+  const tiny = dose(0.05),
+    medium = dose(0.5),
+    full = dose(1);
+  assert.ok(tiny > 0 && tiny < medium * 0.3 && medium < full * 0.6);
+});
+test("water flows downhill, stays on its side of a high rim, and drains at the boundary", async () => {
+  const { createFilm } = await import("../docs/effects/lava/film.js");
+  const b = createBath(),
+    film = createFilm(b);
+  const start = key(1.65, 0.6);
+  b.bed.fill(0.26);
+  for (let j = 0; j <= 15; j++) b.bed[start + j] = 0.16 - 0.006 * j;
+  film.land(1.65, 0.6, 0.00005, 0, 0, 0);
+  for (let j = 0; j < 76; j++) film.step(() => assert.fail("cold bank boiled"));
+  assert.ok(b.film.stain[start + 5] > 0 && b.film.stain[start - 1] === 0);
+  assert.ok(film.total().drained > 0);
+  const w = film.total();
+  assert.ok(Math.abs(w.drained + w.retained + w.evaporated - 0.00005) < 1e-9);
+});
+test("a glass traps water, boils on contact in either order and spills excess down the outside", () => {
+  const target = [1.42, 0.55];
+  for (const first of ["water", "ladle"]) {
+    const s = createModel();
+    s.select("glass");
+    tap(s, ...target);
+    for (const tool of [first, first === "water" ? "ladle" : "water"]) {
+      s.select(tool);
+      if (tool === "water") {
+        s.press(...target);
+        advance(s, 120);
+        s.release();
+        advance(s, 30);
+      } else {
+        tap(s, ...target);
+        advance(s, 144);
+      }
+      const w = checkWater(s);
+      const v = s.vessels[0];
+      assert.ok(w.contained + v.count * UNIT <= LIMIT * UNIT + 1e-9);
+      if (first === tool && first === "water") {
+        assert.ok(w.contained > 0.002 && w.evaporated === 0 && w.retained === 0);
+        assert.ok(s.water.solidAt(...target).level < v.y - 0.18);
+      }
+    }
+    const w = checkWater(s);
+    assert.ok(w.evaporated > 0.001 && w.retained > 0 && s.vessels[0].heat < 0.46);
+    assert.ok(Math.abs(s.balance().error) < 1e-7);
+  }
+});
+test("water extinguishes wood, melting ice feeds the film, and a rock breaks the cold skin", () => {
+  const s = createModel(),
+    p = [-0.5, 0],
+    i = key(...p);
+  s.select("wood");
+  tap(s, ...p);
+  advance(s, 70);
+  const log = s.stones[0];
+  assert.ok(log.burn > 0.16);
+  s.select("water");
+  s.press(...p);
+  advance(s, 53);
+  const char = log.burn;
+  advance(s, 18);
+  assert.ok(log.soaked > 0.6 && log.heat < 0.18 && log.burn === char);
+  checkWater(s);
+  s.reset();
+  s.select("ice");
+  tap(s, ...p);
+  advance(s, 80);
+  const w = checkWater(s);
+  assert.ok(w.melted > 0 && w.supplied === 0 && w.evaporated > 0);
+  s.reset();
+  s.select("water");
+  s.press(...p);
+  advance(s, 58);
+  s.release();
+  assert.ok(s.bath.shell[i] > 0.7);
+  s.select("stone");
+  tap(s, ...p);
+  advance(s, 26);
+  assert.ok(s.bath.shell[i] < 0.3 && s.bath.T[i] > 0.45);
+  checkWater(s);
+});
+test("a quenched piece taken with tongs returns its volume to a hotter pool", () => {
+  const s = createModel();
+  s.select("water");
+  s.press(-0.5, 0);
+  advance(s, 78);
+  s.select("tongs");
+  s.press(-0.5, 0);
+  assert.ok(s.grab?.volume > 0 && s.balance().reservoir < 0);
+  s.aim(0.15, 0.43);
+  advance(s, 19);
+  s.release();
+  advance(s, 320);
+  assert.ok(!s.stones.length && Math.abs(s.balance().reservoir) < 1e-8);
+  checkWater(s);
+});
+
+test("a fast swipe starts over the first target and keeps its falling tail", () => {
+  const s = createModel();
+  s.select("water");
+  s.press(-0.62, 0.08);
+  for (let tick = 0; tick < 27; tick++) {
+    s.aim(-0.62 + tick * 0.056, 0.08);
+    s.step();
+  }
+  const w = checkWater(s);
+  assert.ok(w.flight > 0 && w.evaporated > 0);
+  const tail = s.water.jet.at(-1);
+  const { x, vx, y } = tail;
+  s.select("stone");
+  s.step();
+  assert.ok(tail.y < y && Math.abs(tail.x - x - vx / 60) < 1e-8);
+  advance(s, 40);
+  assert.equal(checkWater(s).flight, 0);
+});
+test("water and core updates share a capped packet with a fully changing bank", async () => {
+  const { fieldCodec } = await import("../docs/effects/lava/field.js");
+  const b = createBath(),
+    codec = fieldCodec();
+  const i = key(...mould);
+  for (const j of b.shore) b.bed[j] += 0.01;
+  b.film.stain[i] = 1;
+  b.film.vapour[i] = 1;
+  b.core[i] = 1.3;
+  b.stress[i] = 1;
+  const packet = codec.encode(b, 3060);
+  assert.ok(packet.byteLength <= 3060 && (packet[0] & 65535) > 0);
+  assert.equal(packet[0] >>> 16, 1);
+  const word = packet.at(-1);
+  assert.equal(word & 8191, i);
+  assert.equal(word >>> 13, 4 + 48 + (63 << 6) + (127 << 12));
+  b.reset();
+  const next = codec.encode(b, 3060);
+  assert.equal(next[0] >>> 16, 1);
+  assert.equal(next.at(-1), i);
 });

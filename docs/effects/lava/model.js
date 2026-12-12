@@ -1,3 +1,4 @@
+import { createWater } from "./water.js";
 import { createBath, STEP, clamp, key, wx, wz, mould, DX } from "./bath.js";
 import { createParticles, LIMIT, UNIT } from "./particles.js";
 
@@ -15,18 +16,20 @@ export function createModel(sound = () => {}, method = "apic") {
   const particle = createParticles(bath, emit, method);
   const shop = workshop(state, particle, voice, flare, puff, rand);
   const last = {};
+  state.water = createWater(state, voice, puff, rand);
   function voice(kind, x, y, z, energy = 1) {
     if (state.time - (last[kind] ?? -9) < (kind === "steam" ? 0.095 : 0.068)) return;
     last[kind] = state.time;
     sound(kind, x, y, z, energy);
   }
-  function puff(x, y, z, steam = false) {
+  function puff(x, y, z, steam = false, strength = 1) {
     if (smoke.length < 95)
       smoke.push({
         x,
         y,
         z,
         steam,
+        strength,
         t: 0,
         dx: rand() * 0.32 - 0.16,
         dz: rand() * 0.27 - 0.135,
@@ -47,12 +50,7 @@ export function createModel(sound = () => {}, method = "apic") {
     }
   }
   function emit(kind, x, y, z, heat, material) {
-    if (kind === "steam") {
-      if (heat > 0.02 || bath.molten(key(x, z))) {
-        if (rand() < 0.38) puff(x, y, z, true);
-        voice(kind, x, y, z);
-      }
-    } else if (material === "lava") {
+    if (material === "lava") {
       state.landed++;
       if (heat > 0.48 && rand() < 0.16) flare(x, y, z, 2);
       if (!bath.wet[key(x, z)] && rand() < 0.14) puff(x, y, z);
@@ -63,6 +61,7 @@ export function createModel(sound = () => {}, method = "apic") {
     seed = 417;
     bath.reset();
     shop.reset();
+    state.water.reset();
     state.threads.length = 0;
     particle.list.length = smoke.length = sparks.length = stones.length = 0;
     for (const k in last) delete last[k];
@@ -143,6 +142,7 @@ export function createModel(sound = () => {}, method = "apic") {
     state.latch = 0;
     const t = state.tool;
     shop.press(t, state.tx, state.tz);
+    if (t === "water") state.water.start();
     if (t === "ladle") {
       state.startCount = cup.count;
       cup.stopAt = 0;
@@ -178,13 +178,18 @@ export function createModel(sound = () => {}, method = "apic") {
       state.grab = stones.find((o) => Math.hypot(o.x - x, o.z - z) < (o.cast ? 0.37 : 0.25)) || null;
       if (!state.grab) {
         const i = key(x, z);
-        if (bath.T[i] < 0.5 && (bath.ice[i] > 0.002 || bath.wet[i])) {
+        if (bath.T[i] < 0.5 && (bath.ice[i] > 0.002 || bath.shell[i] > 0.16)) {
           const o = { x, y: bath.height(x, z), z, r: 0.12, heat: bath.T[i], vy: 0, age: 0, crust: true };
           o.volume = 0;
           bath.patch(x, z, 0.154, (j, w) => {
-            if (!bath.wet[j]) o.volume += bath.ice[j] * w * DX * DX;
+            const take = (bath.ice[j] + 0.008 * bath.shell[j]) * w * DX * DX;
+            o.volume += take;
+            if (bath.wet[j]) bath.debit(take);
             bath.ice[j] *= 1 - w;
-            if (bath.wet[j]) bath.T[j] = Math.min(1, bath.T[j] + w * 0.65);
+            if (bath.wet[j]) {
+              bath.T[j] = Math.min(1, bath.T[j] + w * 0.65);
+              bath.shell[j] *= 1 - w;
+            }
           });
           state.grab = o;
           stones.push(o);
@@ -194,9 +199,10 @@ export function createModel(sound = () => {}, method = "apic") {
     }
   }
   function release(cancel = false) {
+    if (state.tool === "water" && (state.held || cancel)) state.water.release(cancel);
     if (state.held && state.age < 0.2 && !cancel) {
       if (state.mode === "dip") state.latch = 1.2;
-      if (["water", "bellows", "rod"].includes(state.tool)) state.latch = 0.47;
+      if (["bellows", "rod"].includes(state.tool)) state.latch = 0.47;
     } else if (!cancel && state.held && state.mode === "dip" && cup.count === 0) state.latch = 0.56;
     // A click is an automatic pour. A longer press queues only the dose
     // requested, even when released while travelling to the target.
@@ -339,8 +345,9 @@ export function createModel(sound = () => {}, method = "apic") {
     s.age += STEP;
     const active = s.held || s.latch > 0;
     s.latch = Math.max(0, s.latch - STEP);
-    const vx = clamp((s.tx - s.x) * 19, -5, 5),
-      vz = clamp((s.tz - s.z) * 19, -5, 5);
+    const entry = active && s.tool === "water" ? s.water.entry : null;
+    const vx = clamp(((entry?.x ?? s.tx) - s.x) * 19, -5, 5),
+      vz = clamp(((entry?.z ?? s.tz) - s.z) * 19, -5, 5);
     s.x += vx * STEP;
     s.z += vz * STEP;
     const x = s.x,
@@ -354,19 +361,6 @@ export function createModel(sound = () => {}, method = "apic") {
       if (rand() < 0.15) flare(x, y, z, 1);
       voice("scrape", x, y, z, 0.42 + Math.min(0.5, Math.hypot(vx, vz) * 0.12));
     } else s.rodHeat *= 0.996;
-    if (active && tool === "water") {
-      particle.add(
-        x + 0.012 * rand(),
-        y + 0.44,
-        z,
-        0.042 * (rand() - 0.5),
-        -0.7,
-        0.04 * (rand() - 0.5),
-        0,
-        false,
-        "water",
-      );
-    }
     s.wind += (Number(active && tool === "bellows") * 3 - s.wind) * 0.145;
     if (s.wind > 0.2) {
       bath.disturb(x, z, 0.53, 0.013, -0.002, s.wind * s.rx * 0.08, s.wind * s.rz * 0.08);
@@ -375,6 +369,7 @@ export function createModel(sound = () => {}, method = "apic") {
     }
     shop.tick(active, vx, vz);
     moveCup(active);
+    s.water.step(active && tool === "water", vx, vz);
     for (let k = s.threads.length - 1; k >= 0; k--) {
       const thread = s.threads[k];
       thread.t += STEP;
@@ -404,10 +399,22 @@ export function createModel(sound = () => {}, method = "apic") {
       if (o.y < floor + o.r) {
         if (o.vy < -1.2) {
           const power = Math.min(1.9, -o.vy * 0.45);
-          bath.disturb(o.x, o.z, 0.41, power, 0.024);
+          // Energy spent breaking the cold crust does not drive a full splash.
+          const skin = bath.shell[j];
+          if (liquid && skin > 0.1) {
+            bath.patch(o.x, o.z, o.r * 2, (k, w) => {
+              if (!bath.wet[k]) return;
+              const crack = bath.shell[k] * clamp(w * power);
+              bath.shell[k] -= crack;
+              bath.T[k] += crack * Math.max(0, 0.84 - bath.T[k]);
+              bath.stress[k] = crack;
+            });
+            voice("rock", o.x, floor, o.z, skin);
+          }
+          bath.disturb(o.x, o.z, 0.41, power * (1 - 0.71 * skin), 0.024);
           voice(liquid ? "dip" : "rock", o.x, floor, o.z);
           if (liquid)
-            for (let k = 0; k < 23; k++) {
+            for (let k = 0; k < 23 - 13 * skin; k++) {
               const a = rand() * 6.28;
               particle.add(
                 o.x,
@@ -437,7 +444,7 @@ export function createModel(sound = () => {}, method = "apic") {
       const j = bath.water[Math.floor(rand() * bath.water.length)];
       const a = wx(j),
         b = wz(j);
-      if (bath.T[j] > 0.6) {
+      if (bath.T[j] > 0.6 && bath.shell[j] < 0.24) {
         if (s.bubbles.length < 6)
           s.bubbles.push({ x: a, z: b, t: 0, r: 0.034 + 0.07 * rand(), life: 0.31 + rand() * 0.64 });
       }
@@ -459,6 +466,7 @@ export function createModel(sound = () => {}, method = "apic") {
           p.y += p.dy * STEP;
           p.dy -= STEP * 2.7;
         }
+        if (p.steam) p.t += STEP * 0.51;
         if (p.t > (group === smoke ? 2.45 : 0.84) || p.y < -0.05) group.splice(j, 1);
       }
     }

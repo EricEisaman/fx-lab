@@ -41,7 +41,7 @@ export function createBath() {
     core = field(),
     stress = field(),
     dent = field(),
-    chill = field(),
+    shell = field(),
     h = field(),
     u = field(),
     v = field(),
@@ -63,14 +63,17 @@ export function createBath() {
   const surface = (i) =>
     bed[i] +
     ice[i] * (1 - 0.045 * stress[i]) +
+    shell[i] * 0.008 +
     melt[i] -
     Math.min(dent[i], (ice[i] + melt[i]) * 0.4) +
     (wet[i] ? h[i] + clamp(reservoir / (water.length * DX * DX), -0.044, 0.044) - bed[i] : 0);
   const height = (x, z) => surface(key(x, z));
   const molten = (i) => wet[i] || melt[i] > 0.0001 || ice[i] > 0.001;
+  const film = { depth: field(), stain: field(), vapour: field() };
   function reset() {
+    for (const f of Object.values(film)) f.fill(0);
     reservoir = 0;
-    for (const f of [h, u, v, q, ice, melt, dx, dz, delta, T, core, stress, dent, chill]) f.fill(0);
+    for (const f of [h, u, v, q, ice, melt, dx, dz, delta, T, core, stress, dent, shell]) f.fill(0);
     water.length = shore.length = 0;
     for (let i = 0; i < N; i++) {
       const x = wx(i),
@@ -113,10 +116,6 @@ export function createBath() {
         T[i] = amount > 0 ? Math.min(T[i], 0.19) : Math.min(1, T[i] + 0.16 * w);
       } else bed[i] = clamp(bed[i] + amount * w, Math.max(0.009, base[i] - 0.098), base[i] + 0.26);
     });
-  }
-  function quench(x, z) {
-    disturb(x, z, 0.284, 0.085, -0.135);
-    if (cavity(x, z) < 0.06) for (const i of castCells) chill[i] = Math.max(chill[i], 0.82);
   }
   function disturb(x, z, r, power, heat = 0, vx = 0, vz = 0) {
     patch(x, z, r, (i, w, rx, rz) => {
@@ -200,7 +199,7 @@ export function createBath() {
           stress: stress[i],
           dent: dent[i],
         });
-      ice[i] = melt[i] = T[i] = core[i] = stress[i] = chill[i] = dent[i] = 0;
+      ice[i] = melt[i] = T[i] = core[i] = stress[i] = dent[i] = 0;
     }
     return profile;
   }
@@ -219,7 +218,17 @@ export function createBath() {
         r = wet[i + 1] ? h[i + 1] : h[i],
         b = wet[i - NX] ? h[i - NX] : h[i],
         f = wet[i + NX] ? h[i + NX] : h[i];
-      const mobility = clamp((T[i] - 0.24) * 1.48, 0.06, 1);
+      // A quenched skin has its own lifetime. Reheating, shear and the
+      // rod break it up. It slows advection and suppresses capillary waves.
+      const cold = clamp((0.51 - T[i]) * 3.6);
+      const shear = Math.hypot(u[i], v[i]);
+      stress[i] *= 0.96;
+      shell[i] = clamp(
+        shell[i] +
+          0.083 * cold * (1 - shell[i]) -
+          shell[i] * (0.043 * clamp((T[i] - 0.37) * 3) + 0.038 * clamp(shear - 0.22)),
+      );
+      const mobility = clamp((T[i] - 0.24) * 1.48, 0.06, 1) * (1 - 0.92 * shell[i]);
       const swirl = 0.7 * Math.sin(t * 0.66 + z * 3 + x * 2);
       const drive = 0.18 * Math.sin(t * 2.7 + x * 5 + Math.sin(5 * z + t)) + 0.16 * Math.cos(z * 6 - t * 2);
       q[i] = clamp(
@@ -233,11 +242,14 @@ export function createBath() {
         -1.8,
         1.8,
       );
+      q[i] *= 1 - 0.48 * shell[i];
+      u[i] *= 1 - 0.49 * shell[i];
+      v[i] *= 1 - 0.49 * shell[i];
       const a = (i % NX) - (u[i] * STEP) / DX,
         c = ((i / NX) | 0) - (v[i] * STEP) / DX;
       const back = sample(T, a, c);
       const cooling = 0.00038 + 0.00025 * Math.max(0, 1 + bed[i]);
-      const carry = back < T[i] - 0.24 ? T[i] : back;
+      const carry = back < T[i] - 0.24 ? T[i] : T[i] + (back - T[i]) * (1 - shell[i]);
       temp[i] = clamp(carry + (source[i] - carry) * 0.006 + Math.abs(q[i]) * 0.003 - cooling, 0, 1.2);
       xx[i] = (sample(dx, a, c) - u[i] * STEP) * 0.991;
       zz[i] = (sample(dz, a, c) - v[i] * STEP) * 0.991;
@@ -266,10 +278,8 @@ export function createBath() {
       }
       const exchange = (core[i] - T[i]) * (0.092 + 0.048 / (1 + mass * 18)) * (1 - 0.5 * skin);
       const cooling = STEP * (0.032 * T[i] ** 4 + 0.038 * T[i] + 0.051 / (1 + 38 * mass));
-      const quenching = chill[i] * 0.075;
-      T[i] = clamp(T[i] + conduction * 0.034 + exchange - cooling - quenching, 0, 1.3);
-      core[i] = clamp(core[i] - exchange / (1 + 2 * mass) - quenching * 0.35, 0, 1.3);
-      chill[i] *= 0.84;
+      T[i] = clamp(T[i] + conduction * 0.034 + exchange - cooling, 0, 1.3);
+      core[i] = clamp(core[i] - exchange / (1 + 2 * mass), 0, 1.3);
       stress[i] = clamp(stress[i] * 0.994 + Math.max(0, core[i] - T[i] - 0.085) * 0.15 * skin);
       const solidus = Math.max(T[i], core[i] - 0.035);
       const freeze =
@@ -321,7 +331,8 @@ export function createBath() {
     core,
     stress,
     dent,
-    quench,
+    film,
+    shell,
     carve,
     castCells,
     shore,

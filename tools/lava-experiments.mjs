@@ -27,7 +27,11 @@ export function replay(method, hold = 0) {
   s.press(...mould);
   run(21);
   const early = s.bath.cast();
-  run(61);
+  run(31);
+  const middle = s.bath.cast();
+  run(120);
+  const final = s.bath.cast();
+  const water = s.water.stats();
   s.release();
   s.select("mould");
   s.press(...mould);
@@ -40,6 +44,10 @@ export function replay(method, hold = 0) {
     retainedPct: +((100 * filled.volume) / (LIMIT * UNIT)).toFixed(2),
     rms: +Math.sqrt(kinetic / samples).toFixed(4),
     earlySolidPct: +((100 * (early.solid ?? 0)) / Math.max(early.volume, 1e-8)).toFixed(1),
+    midSolidPct: +((100 * middle.solid) / Math.max(middle.volume, 1e-8)).toFixed(1),
+    ready: final.ready,
+    waterL: +(water.supplied * 1000).toFixed(3),
+    waterResidualML: +(water.error * 1e6).toFixed(6),
     lifted: s.casts,
   };
 }

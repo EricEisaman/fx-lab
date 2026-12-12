@@ -40,7 +40,9 @@ const hints = {
   reheat: ["Dip in lava to remelt", "Zanurz w lawie, by stopić osad"],
   pour: ["Pouring", "Przelewanie"],
   rod: ["Drag to stir the melt", "Przeciągnij, by zamieszać"],
-  water: ["Hold to cool the surface", "Przytrzymaj, by schłodzić"],
+  water: ["Tap for a splash · Hold and sweep", "Stuknij lub przytrzymaj i przesuwaj"],
+  sweep: ["Cool the glowing ends too", "Schłodź też żarzące się końce"],
+  lift: ["Ready · Select Mould to lift", "Gotowe · Wybierz Formę, by wyjąć"],
   stone: ["Tap to drop a stone", "Stuknij, by wrzucić kamień"],
   mould: ["Fill the iron mould first", "Najpierw napełnij formę"],
   quench: ["Cool the casting with water", "Schłodź odlew wodą"],
@@ -97,9 +99,11 @@ export function panel(s) {
     controls.append(b);
     return b;
   });
-  slider.oninput = () => option(s.tool === "tongs" ? "grip" : "tilt", Number(slider.value) / 100);
+  const dial = () => (s.tool === "tongs" ? "grip" : s.tool === "water" ? "rate" : "tilt");
+  slider.oninput = () => option(dial(), Number(slider.value) / 100);
   function option(key, value) {
-    if (["tilt", "grip"].includes(key) && Number.isFinite(value)) s[key] = Math.max(0.05, Math.min(1, value));
+    if (["tilt", "grip", "rate"].includes(key) && Number.isFinite(value))
+      s[key] = Math.max(0.05, Math.min(1, value));
     else if (["hands", "macro", "cut"].includes(key)) {
       if (key === "macro") s.focus = value ? [s.x, s.y + 0.15, s.z] : null;
       s[key] = !!value;
@@ -152,20 +156,26 @@ export function panel(s) {
     const c = s.cup;
     const cast = s.bath.cast();
     const pct = Math.round((100 * cast.solid) / Math.max(cast.volume, 1e-8));
-    const rate = Math.round((s.tool === "tongs" ? s.grip : s.tilt) * 100);
+    const rate = Math.round(s[dial()] * 100);
     let hint = s.tool;
     if (s.tool === "ladle")
       hint = c.count < 1 ? "dip" : c.heat <= 0.255 ? "reheat" : s.mode === "pour" ? "pour" : "carry";
     if (s.tool === "mould") {
       if (s.grab || cast.volume > 0.0008) hint = s.grab || cast.ready ? "ready" : "quench";
     }
+    if (s.tool === "water" && cast.volume > 0.0008) {
+      if (cast.ready) hint = "lift";
+      else if (pct > 10) hint = "sweep";
+    }
     const id = tools.indexOf(s.tool);
     const val =
-      s.tool === "ladle"
-        ? Math.round((100 * c.count) / LIMIT) + "%"
-        : id < 8
-          ? labels[id][lang]
-          : items[id - 8][1 + lang];
+      s.tool === "water" && s.water.jug.dose > 0
+        ? (s.water.jug.dose * 1000).toFixed(2).replace(".", lang ? "," : ".") + (lang ? " l" : " L")
+        : s.tool === "ladle"
+          ? Math.round((100 * c.count) / LIMIT) + "%"
+          : id < 8
+            ? labels[id][lang]
+            : items[id - 8][1 + lang];
     const changed = [
       val,
       hint,
@@ -194,7 +204,12 @@ export function panel(s) {
           String(tools.includes(items[i][0]) ? s.tool === items[i][0] : s[items[i][0]]),
         ),
       );
-      const title = s.tool === "tongs" ? ["Grip", "Zacisk"] : ["Tilt", "Przechył"];
+      const title =
+        s.tool === "tongs"
+          ? ["Grip", "Zacisk"]
+          : s.tool === "water"
+            ? ["Flow", "Strumień"]
+            : ["Tilt", "Przechył"];
       desc.textContent = title[lang] + " " + rate + "%";
       slider.value = String(rate);
       meter.textContent =
