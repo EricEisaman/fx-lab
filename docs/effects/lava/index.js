@@ -75,6 +75,10 @@ export async function createLavaEffect(gl, opts) {
   const fallback = (msg) => {
     reason = msg;
     dirty = true;
+    if (s.volume) {
+      s.volume = null;
+      s.reset();
+    }
     backend = makeGL(gl || opts.getWebGL(), shapes);
     if (visible) {
       backend.resize(width, height);
@@ -84,7 +88,7 @@ export async function createLavaEffect(gl, opts) {
   if (requested === "webgl2") fallback("");
   else {
     try {
-      backend = await makeGPU(shapes, fallback, opts.canvas);
+      backend = await makeGPU(shapes, fallback, opts.canvas, s, opts.params.get("director") === "1");
     } catch (e) {
       fallback(e.message);
     }
@@ -126,13 +130,19 @@ export async function createLavaEffect(gl, opts) {
     selectTool: (name) => s.select(name),
     setOption: (key, value) => ui.option(key, value),
     getState: () => ({
+      fluid: s.volume?.stats || null,
       time: s.time,
       tool: s.tool,
       load: s.cup.count,
       temperature: s.cup.heat,
       landed: s.landed,
       balance: s.balance(),
-      water: { ...s.water.stats(), rate: s.rate, dose: s.water.jug.dose, flow: s.water.jug.flow },
+      water: {
+        ...(s.volume?.stats.water || s.water.stats()),
+        rate: s.rate,
+        dose: s.water.jug.dose,
+        flow: s.water.jug.flow,
+      },
       mould: s.bath.cast(),
       casts: s.casts,
       stones: s.stones.length,
@@ -182,7 +192,7 @@ export async function createLavaEffect(gl, opts) {
     },
     maxPixels: 1250000,
     getTechBadge: () =>
-      backend.backend.toUpperCase() +
+      (s.volume ? "WebGPU · FLIP" : backend.backend.toUpperCase()) +
       " · " +
       ["XYZ", "WAVES", "FLOW", "HEAT", "CRUST", "HDR", "AIR", "3D"][stage],
     setLanguage: ui.language,
@@ -207,6 +217,7 @@ export async function createLavaEffect(gl, opts) {
     },
     onReset() {
       s.reset();
+      backend.solver?.onReset();
       ui.close();
       dirty = true;
       acc = 0;
@@ -254,6 +265,7 @@ export async function createLavaEffect(gl, opts) {
       acc += Math.min(0.1, dt) * (s.slow ? 0.25 : 1);
       while (acc >= STEP - 1e-10) {
         s.step();
+        backend.solver?.command();
         dirty = true;
         acc -= STEP;
       }
@@ -287,7 +299,7 @@ export async function createLavaEffect(gl, opts) {
       ]);
       const c = s.cup;
       frame.set([c.x, c.y, c.z, s.tool === "ladle" ? Math.max(0.001, c.heat * 0.063) : 0], 24);
-      if (dirty) {
+      if (dirty && !s.volume) {
         // Three independent, energy-weighted pools keep the casting and
         // glowing traces on opposite banks from stealing each other's light.
         const zones = [28, 40, 44];
@@ -316,15 +328,29 @@ export async function createLavaEffect(gl, opts) {
       const flow = s.particles.find((p) => !p.held && p.kind === "lava");
       frame.set(flow ? [flow.x, flow.y, flow.z, flow.heat * 0.026] : [0, 0, 0, 0], 32);
       frame.set([s.x, s.y, s.z, s.tool === "orbit" ? 0 : s.wind > 0.2 ? -s.wind : 1], 36);
+      if (s.volume) {
+        const { lights, mould } = s.volume.stats;
+        frame.set(
+          mould?.volume ? [1.06, 0.12 + mould.volume / 0.272, 0.02, 0.061 * mould.heat ** 4] : [0, 0, 0, 0],
+          28,
+        );
+        [32, 40, 44].forEach((index, i) => frame.set(lights?.[i] || [0, 0, 0, 0], index));
+      }
       const groups = batch(s, view, stage);
       const uploaded = backend.draw(frame, dirty ? packed : null, groups, s.bath);
       work = {
-        drawCalls: groups.length + 1,
-        computeDispatches: backend.backend === "webgpu" ? (dirty ? 10 : 6) : 0,
+        drawCalls: groups.length + (uploaded?.drawCalls || 1),
+        submissions: uploaded?.submissions || 0,
+        readbacks: uploaded?.readbacks || 0,
+        readbackBytes: uploaded?.readbackBytes || 0,
+        simulationSteps: uploaded?.frames || 0,
+        computeDispatches: uploaded?.dispatches || 0,
         bufferUploadBytes:
-          uploaded ??
+          uploaded?.bytes ??
           (dirty ? packed.byteLength : 0) + frame.byteLength + groups.reduce((v, g) => v + 64 * g.count, 0),
-        triangles: 1 + groups.reduce((v, g) => v + (shapes[g.name].indices.length / 3) * g.count, 0),
+        triangles:
+          (uploaded?.triangles ?? 1) +
+          groups.reduce((v, g) => v + (shapes[g.name].indices.length / 3) * g.count, 0),
       };
       dirty = false;
     },

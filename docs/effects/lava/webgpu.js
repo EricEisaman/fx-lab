@@ -1,6 +1,6 @@
 import { vertex, fragment, post } from "./shaders.js";
 import { makeVolume } from "./volume.js";
-import { makeField } from "./field.js";
+import { makeSolver } from "./solver.js";
 import { N } from "./bath.js";
 
 // Six small box reductions supply the halo without any readback or per-frame textures.
@@ -27,7 +27,7 @@ const layout = (arrayStride, stepMode, index, ...formats) => {
     }),
   };
 };
-export async function makeGPU(shapes, lost, host) {
+export async function makeGPU(shapes, lost, host, s, diagnostics) {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter) throw Error("No WebGPU adapter");
   const device = await adapter.requestDevice();
@@ -111,7 +111,7 @@ export async function makeGPU(shapes, lost, host) {
         layout: pipeline.getBindGroupLayout(0),
         entries: resources.map((resource, binding) => ({ binding, resource })),
       });
-    const advance = await makeField(device, buffer, module, group, field);
+    const solver = await makeSolver(device, module, group, params, field, s, diagnostics);
     const solidGroup = group(opaque, { buffer: params }),
       gasGroup = group(smoke, { buffer: params });
     const sampler = device.createSampler({
@@ -119,12 +119,13 @@ export async function makeGPU(shapes, lost, host) {
       magFilter: "linear",
       mipmapFilter: "linear",
     });
-    const air = await makeVolume(device, module, group, params, field, sampler);
+    const air = await makeVolume(device, module, group, params, solver.floor, sampler);
     let color, depth, levels, postGroup, first, depthView;
     function resize(w, h) {
       if (color && w === canvas.width && h === canvas.height) return;
       color?.destroy();
       depth?.destroy();
+      solver.display.resize(w, h);
       canvas.width = w;
       canvas.height = h;
       const size = [w, h];
@@ -148,7 +149,7 @@ export async function makeGPU(shapes, lost, host) {
       );
     }
     let prevTime = Infinity;
-    function draw(uniforms, packed, batches, bath) {
+    function draw(uniforms, packed, batches) {
       const enc = device.createCommandEncoder();
       let bytes = uniforms.byteLength;
       // Retain static ironwork and scenery. Only stream the changing span.
@@ -168,13 +169,16 @@ export async function makeGPU(shapes, lost, host) {
         cache.set(part, lo);
         bytes += part.byteLength;
       }
+      const res = solver.advance(enc, diagnostics);
+      const costs = solver.frameWork(res);
+      bytes += costs.bytes;
       if (packed) {
-        bytes += advance(enc, bath, 8192 - bytes, prevTime > uniforms[16]);
         uniforms[15] = prevTime > uniforms[16] ? -0.01667 : Math.min(0.11, uniforms[16] - prevTime);
         air.step(enc);
         prevTime = uniforms[16];
       }
-      const pass = enc.beginRenderPass({
+      solver.display.reconstruct(enc);
+      let pass = enc.beginRenderPass({
         colorAttachments: [
           { view: first, clearValue: [0.16, 0.093, 0.092, 1], loadOp: "clear", storeOp: "store" },
         ],
@@ -187,14 +191,11 @@ export async function makeGPU(shapes, lost, host) {
       });
       device.queue.writeBuffer(params, 0, uniforms);
 
+      solver.display.draw(pass);
       pass.setPipeline(opaque);
       pass.setBindGroup(0, solidGroup);
       pass.setVertexBuffer(1, field);
-      for (const b of batches) {
-        if (b.name === "puff" || b.name === "glass") {
-          pass.setPipeline(smoke);
-          pass.setBindGroup(0, gasGroup);
-        }
+      function batch(b) {
         const { a, i, v, count } = table[b.name];
 
         pass.setVertexBuffer(0, v);
@@ -202,6 +203,24 @@ export async function makeGPU(shapes, lost, host) {
         pass.setIndexBuffer(i, "uint16");
         pass.drawIndexed(count, b.count);
       }
+      const translucent = (b) => b.name === "puff" || b.name === "glass";
+      for (const b of batches) if (!translucent(b)) batch(b);
+      const water = solver.hasWater;
+      if (water) {
+        // Reuse the depth reconstruction attachments. Keep the opaque
+        // lava intersection behind the sheet and composite the glass last.
+        pass.end();
+        solver.display.reconstruct(enc, true);
+        pass = enc.beginRenderPass({
+          colorAttachments: [{ view: first, loadOp: "load", storeOp: "store" }],
+          depthStencilAttachment: { view: depthView, depthLoadOp: "load", depthStoreOp: "store" },
+        });
+        solver.display.draw(pass, true);
+        pass.setVertexBuffer(1, field);
+      }
+      pass.setPipeline(smoke);
+      pass.setBindGroup(0, gasGroup);
+      for (const b of batches) if (translucent(b)) batch(b);
       pass.end();
       const cp = enc.beginComputePass();
       cp.setPipeline(bloom);
@@ -228,7 +247,17 @@ export async function makeGPU(shapes, lost, host) {
       fp.draw(3);
       fp.end();
       device.queue.submit([enc.finish()]);
-      return bytes;
+      solver.submitted(res);
+      return {
+        bytes,
+        submissions: 1 + costs.submissions,
+        readbacks: costs.readbacks,
+        readbackBytes: costs.readbackBytes,
+        drawCalls: water ? 5 : 3,
+        dispatches: costs.dispatches + 8 + Number(!!packed) + (water ? 2 : 0),
+        frames: costs.frames,
+        triangles: 2 + Number(water) + 2 * (solver.count + (water ? solver.waterSlots : 0)),
+      };
     }
     const error = await device.popErrorScope();
     if (error) throw Error(error.message);
@@ -240,7 +269,8 @@ export async function makeGPU(shapes, lost, host) {
       canvas.remove();
       lost(info.message || "WebGPU device lost");
     });
-    return { canvas, resize, draw, backend: "webgpu", finish: () => device.queue.onSubmittedWorkDone() };
+    solver.onReset();
+    return { canvas, resize, draw, solver, backend: "webgpu", finish: solver.finish };
   } catch (e) {
     device.destroy();
     throw e;

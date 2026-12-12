@@ -86,7 +86,7 @@ export function workshop(s, particle, voice, flare, puff, rand) {
     );
     if (o) {
       stones.splice(stones.indexOf(o), 1);
-      const n = o.cast ? 6 : 3;
+      const n = o.binding ? 0 : o.cast ? 6 : 3;
       for (let j = 0; j < n; j++) {
         const a = (j * 6.28) / n,
           r = o.r / Math.cbrt(n);
@@ -125,7 +125,7 @@ export function workshop(s, particle, voice, flare, puff, rand) {
     const inside = cavity(x, z) < 0;
     if (inside) [x, z] = mould;
     const i = key(x, z);
-    if (!b.molten(i) || b.wet[i] || b.T[i] < 0.16) return;
+    if (s.volume ? !(inside && b.cast().volume > 0.0001) : !b.molten(i) || b.wet[i] || b.T[i] < 0.16) return;
     s.stamp = { x, z, inside };
     b.patch(x, z, 0.16, (j, w) => {
       b.dent[j] = w * 0.014;
@@ -190,8 +190,9 @@ export function workshop(s, particle, voice, flare, puff, rand) {
       o.core ??= o.heat;
       o.core += (o.heat - o.core) * 0.012;
       if (o === s.grab || o.y > b.surface(i) + o.r + 0.02) continue;
-      const hot = b.T[i] > 0.36;
-      if (o.ice && b.T[i] > 0.08) s.water.meltIce(o);
+      const local = o.contactHeat ?? b.T[i];
+      const hot = local > 0.36;
+      if (o.ice && local > 0.08) s.water.meltIce(o);
       if (o.soaked > 0) {
         o.soaked = Math.max(0, o.soaked - STEP * (hot ? 0.21 : 0.045));
         o.heat *= 0.92;
@@ -221,13 +222,13 @@ export function workshop(s, particle, voice, flare, puff, rand) {
           o.volume = 0;
         }
       }
-      if (o.cast && o.heat > 0.55 && b.wet[i]) {
+      if (!s.volume && o.cast && o.heat > 0.55 && b.wet[i]) {
         const take = Math.min(o.volume, UNIT);
         b.pour(o.x, o.z, take, o.heat);
         o.volume -= take;
         o.fill *= o.volume / (o.volume + take);
       }
-      if (o.r < 0.018 || (o.cast && o.volume < 0.00001)) stones.splice(j, 1);
+      if (o.r < 0.018 || (o.cast && !o.binding && o.volume < 0.00001)) stones.splice(j, 1);
     }
     for (let j = s.bubbles.length - 1; j >= 0; j--) {
       const o = s.bubbles[j];

@@ -408,7 +408,7 @@ export function instances(shapes) {
       handle(neck, offset(neck, 1.63, 0.02, 1.74), c.iron);
       // A meniscus spanning the submerged parcels, with exposed parcels
       // at the lip and in flight still rendered individually.
-      if (c.count > 6 && stage > 0) {
+      if (!s.volume && c.count > 6 && stage > 0) {
         const f = c.count / 124,
           rad = 0.195 * Math.pow(f, 0.33);
         const o = add(add(p, axis, -0.175 + 0.14 * Math.pow(f, 0.56)), side, -0.036 * sn);
@@ -489,6 +489,7 @@ export function instances(shapes) {
         at("rim", p, [o.r, o.r, o.r], brass);
         link(add(p, right, -0.19), add(p, right, -0.72), 0.032, leather);
       }
+      if (s.volume) continue;
       if (o.water > 0) {
         const f = o.water / (LIMIT * UNIT),
           h = o.count / LIMIT,
@@ -521,7 +522,13 @@ export function instances(shapes) {
     }
     if (s.stamp) {
       const { x, z } = s.stamp;
-      at("seal", [x, s.bath.height(x, z) + 0.02, z], [0.139, 0.006, 0.139], iron, 0.22);
+      at(
+        "seal",
+        [x, s.volume?.cast ? 0.057 + s.volume.cast.volume / 0.272 : s.bath.height(x, z) + 0.02, z],
+        [0.139, 0.006, 0.139],
+        iron,
+        0.22,
+      );
     }
     for (const o of s.bubbles) {
       const f = o.t / o.life,
@@ -538,6 +545,10 @@ export function instances(shapes) {
     if (showTool && !active && !s.grab && s.tool !== "stone")
       at("rim", offset(base, 0, 0.025, 0), [0.078, 0.055, 0.078], marker);
     for (const o of s.stones) {
+      if (s.volume && o.binding) {
+        if (o.stamp) at("seal", add(pos(o), up, 0.061), [0.145, 0.005, 0.145], brass, 0.58);
+        continue;
+      }
       // The measured profile is needed at the tool and during extraction.
       // Resting casts use a single proxy after several have accumulated.
       if (o.cast && s.stones.length > 3 && o !== s.grab && o.age > 1) {
@@ -594,7 +605,7 @@ export function instances(shapes) {
           at("pebble", add(pos(o), up, -o.r * 0.53), [o.r * 0.95, o.r * 0.6, o.r * 0.95], crust, o.coat);
       }
     }
-    stream(s, put, at, stage);
+    if (!s.volume) stream(s, put, at, stage);
     for (const o of s.water.drops) {
       link(pos(o), [o.x + o.vx * 0.016, o.y + o.vy * 0.016, o.z + o.vz * 0.016], o.r, water, 0, "drop");
     }

@@ -17,6 +17,27 @@ export function createModel(sound = () => {}, method = "apic") {
   const shop = workshop(state, particle, voice, flare, puff, rand);
   const last = {};
   state.water = createWater(state, voice, puff, rand);
+  const oldCast = bath.cast,
+    oldSurface = bath.surface;
+  bath.cast = () => state.volume?.cast || oldCast();
+  bath.surface = (i) =>
+    state.volume && bath.castCells.includes(i) ? 0.042 + bath.cast().volume / 0.272 : oldSurface(i);
+  state.feedback = (data, a) => {
+    const g = state.volume;
+    if (!g) return;
+    if (data.boiledML > 0.06) {
+      const volume = clamp(data.boiledML / 28);
+      const [x, y, z] = data.steamAt;
+      voice("steam", x, y, z, 0.85 * Math.sqrt(volume));
+      puff(x, y + 0.04, z, true, volume);
+    }
+    if (data.landed > g.last) voice("land", ...data.lights[0].slice(0, 3), 0.6);
+    g.last = data.landed;
+    if (a[26] > 0 && state.mode === "dip") voice("dip", state.x, state.y, state.z, 0.65);
+    if (data.water.retained > g.water && state.tool === "water" && data.boiledML < 1)
+      voice("splash", state.x, state.y, state.z, 0.6);
+    g.water = data.water.retained;
+  };
   function voice(kind, x, y, z, energy = 1) {
     if (state.time - (last[kind] ?? -9) < (kind === "steam" ? 0.095 : 0.068)) return;
     last[kind] = state.time;
@@ -115,7 +136,8 @@ export function createModel(sound = () => {}, method = "apic") {
       sloshX: 0,
       sloshZ: 0,
     });
-    particle.fill(cup, LIMIT, 1.04);
+    if (state.volume) cup.count = LIMIT;
+    else particle.fill(cup, LIMIT, 1.04);
   }
   function select(name) {
     if (!tools.includes(name)) return false;
@@ -142,6 +164,9 @@ export function createModel(sound = () => {}, method = "apic") {
     state.latch = 0;
     const t = state.tool;
     shop.press(t, state.tx, state.tz);
+    if (state.volume && ["dam", "channel", "break", "stamp"].includes(t))
+      state.volume.action = { kind: 3, x, y: state.y, z, id: 0 };
+
     if (t === "water") state.water.start();
     if (t === "ladle") {
       state.startCount = cup.count;
@@ -161,7 +186,7 @@ export function createModel(sound = () => {}, method = "apic") {
           r: 0.083,
           cast: true,
           original: c.volume,
-          profile: bath.extract(),
+          profile: state.volume ? [] : bath.extract(),
           volume: c.volume,
           stamp: !!state.stamp?.inside,
           core: c.peak,
@@ -169,6 +194,11 @@ export function createModel(sound = () => {}, method = "apic") {
           vy: 0,
           age: 0,
         };
+        if (state.volume) {
+          const id = (state.grab.binding = state.volume.nextId++);
+          state.volume.action = { kind: 1, x: mould[0], y: 0.042 + c.volume / 0.544, z: mould[1], id };
+          state.grab.volume = 0;
+        }
         if (state.stamp?.inside) state.stamp = null;
         stones.push(state.grab);
 
@@ -176,7 +206,14 @@ export function createModel(sound = () => {}, method = "apic") {
       }
     } else if (t === "tongs") {
       state.grab = stones.find((o) => Math.hypot(o.x - x, o.z - z) < (o.cast ? 0.37 : 0.25)) || null;
-      if (!state.grab) {
+      if (!state.grab && state.volume && state.volume.stats.solid) {
+        const id = state.volume.nextId++;
+        const y = bath.surface(key(x, z));
+        state.volume.action = { kind: 2, x, y, z, id };
+        state.grab = { x, y, z, vy: 0, r: 0.12, age: 0, volume: 0, crust: true, heat: 0.26, binding: id };
+        stones.push(state.grab);
+      }
+      if (!state.grab && !state.volume) {
         const i = key(x, z);
         if (bath.T[i] < 0.5 && (bath.ice[i] > 0.002 || bath.shell[i] > 0.16)) {
           const o = { x, y: bath.height(x, z), z, r: 0.12, heat: bath.T[i], vy: 0, age: 0, crust: true };
@@ -220,6 +257,7 @@ export function createModel(sound = () => {}, method = "apic") {
     if (
       !cancel &&
       state.held &&
+      !state.volume &&
       state.tool === "rod" &&
       state.age >= 0.2 &&
       bath.wet[key(state.x, state.z)]
@@ -245,21 +283,21 @@ export function createModel(sound = () => {}, method = "apic") {
     const aligned = Math.hypot(s.tx - s.x, s.tz - s.z) < 0.18 || s.age > 0.57;
     const receiver = shop.under(s.x, s.z);
     const down = dipping && bath.wet[i] && aligned && !receiver;
-    if (dipping && aligned && receiver) {
+    if (!s.volume && dipping && aligned && receiver) {
       shop.scoop(receiver);
       if (!receiver.count || cup.count >= LIMIT) {
         s.mode = "carry";
         s.latch = 0;
       }
     }
-    const wantAngle = down ? 0 : pour && aligned ? 0.43 + 0.84 * s.tilt : 0.115;
+    const wantAngle = down ? 0 : pour && aligned ? 0.43 + (s.volume ? 1.46 : 0.84) * s.tilt : 0.115;
     cup.angle += (wantAngle - cup.angle) * 0.16;
     cup.rx = s.rx;
     cup.rz = s.rz;
     const offset = down || (dipping && receiver) ? 0 : 0.224 * Math.cos(cup.angle) + (pour ? 0.027 : 0.068);
     const ty =
       dipping && receiver && aligned
-        ? receiver.y + 0.107
+        ? receiver.y + (s.volume ? -0.072 : 0.107)
         : down
           ? base - 0.064
           : Math.max(0.48, Math.min(1.08, (receiver?.y ?? base) + 0.44 + (pour ? 0.159 : 0))) +
@@ -277,6 +315,24 @@ export function createModel(sound = () => {}, method = "apic") {
     cup.y += cup.vy * STEP;
     const contact = down && cup.y < base + 0.025;
     cup.iron += STEP * ((contact ? 1 : cup.heat * 0.86) - cup.iron) * (contact ? 1.4 : 0.22);
+    if (s.volume) {
+      s.volume.intake = contact
+        ? 1
+        : receiver && dipping && aligned && cup.y < receiver.y + 0.05
+          ? 2 + s.vessels.indexOf(receiver)
+          : 0;
+      if (dipping && cup.count >= LIMIT && cup.heat > 0.56) {
+        s.mode = "carry";
+        s.latch = 0;
+      }
+      s.volume.discharge = pour && cup.angle > 0.47 && aligned && cup.heat > 0.24 ? Math.ceil(9 * s.tilt) : 0;
+      if (s.volume.discharge) {
+        cup.coat = cup.heat;
+        voice("flow", cup.x, cup.y, cup.z, 0.6);
+      }
+      cup.coat = Math.max(0, cup.coat - STEP * 0.23);
+      return;
+    }
     if (contact) {
       const before = cup.count;
       if (cup.count < LIMIT)
@@ -367,6 +423,10 @@ export function createModel(sound = () => {}, method = "apic") {
       if (rand() < 0.36) flare(x, y, z, 2);
       voice("wind", x, y, z, s.wind * 0.3);
     }
+    if (s.volume) {
+      s.volume.vx = vx;
+      s.volume.vz = vz;
+    }
     shop.tick(active, vx, vz);
     moveCup(active);
     s.water.step(active && tool === "water", vx, vz);
@@ -385,7 +445,7 @@ export function createModel(sound = () => {}, method = "apic") {
         o.z = z;
         o.y = y + 0.42;
         o.vy = 0;
-        if (o.coat > 0.57 && rand() < 0.13) {
+        if (!s.volume && o.coat > 0.57 && rand() < 0.13) {
           particle.add(o.x, o.y - o.r, o.z, 0.04, -0.48, 0.01, o.coat, false, "spray");
           o.coat -= 0.046;
         }
@@ -393,7 +453,13 @@ export function createModel(sound = () => {}, method = "apic") {
       }
       const j = key(o.x, o.z),
         liquid = bath.wet[j],
-        floor = bath.surface(j);
+        floor = liquid && s.volume && o.level != null ? o.level : bath.surface(j);
+      if (s.volume && liquid && !o.binding) {
+        o.driftX = clamp((o.driftX || 0) * 0.94, -0.46, 0.46);
+        o.driftZ = clamp((o.driftZ || 0) * 0.94, -0.46, 0.46);
+        o.x += STEP * o.driftX;
+        o.z += STEP * o.driftZ;
+      }
       o.vy -= STEP * 9.81;
       o.y += o.vy * STEP;
       if (o.y < floor + o.r) {
@@ -413,7 +479,7 @@ export function createModel(sound = () => {}, method = "apic") {
           }
           bath.disturb(o.x, o.z, 0.41, power * (1 - 0.71 * skin), 0.024);
           voice(liquid ? "dip" : "rock", o.x, floor, o.z);
-          if (liquid)
+          if (liquid && !s.volume)
             for (let k = 0; k < 23 - 13 * skin; k++) {
               const a = rand() * 6.28;
               particle.add(
@@ -436,11 +502,11 @@ export function createModel(sound = () => {}, method = "apic") {
           o.r *
             (liquid && (o.wood || o.ice || o.crust) ? 0.55 : liquid ? 0.33 - 0.68 * clamp(o.age / 3) : 0.87);
         o.vy = 0;
-        o.heat += (bath.T[j] - o.heat) * (liquid ? 0.009 : 0.0025);
+        o.heat += ((o.contactHeat ?? bath.T[j]) - o.heat) * (liquid ? 0.009 : 0.0025);
       }
     }
     if (Math.floor(s.time * 60) % 7 === 0) bath.disturb(-0.55, -1.05, 0.211, 0.18, 0.014, 0.025, 0.12);
-    if (rand() < 0.073) {
+    if (!s.volume && rand() < 0.073) {
       const j = bath.water[Math.floor(rand() * bath.water.length)];
       const a = wx(j),
         b = wz(j);
@@ -470,9 +536,10 @@ export function createModel(sound = () => {}, method = "apic") {
         if (p.t > (group === smoke ? 2.45 : 0.84) || p.y < -0.05) group.splice(j, 1);
       }
     }
-    bath.step(s.time);
+    if (!s.volume) bath.step(s.time);
   }
   function balance() {
+    if (state.volume) return state.volume.stats.balance || null;
     let carried = 0;
     for (const p of particle.list) if (p.kind === "lava") carried += UNIT;
     for (const v of state.vessels) carried += v.count * UNIT;

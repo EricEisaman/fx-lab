@@ -5,8 +5,8 @@ const steps = [
     "Cząstki",
     "Follow one drop",
     "Śledź kroplę",
-    "Turn on Slow and pour. The ladle holds 124 equal parcels of 0.18 L. The dots underneath sample the lake surface.",
-    "Włącz Wolniej i przelej lawę. Chochla mieści 124 porcje po 0,18 l. Punkty poniżej pokazują siatkę powierzchni jeziora.",
+    "Turn on Slow and pour. The ladle holds 22.32 L. In WebGPU each dot is a 36 mL grain of lava. Turn on Core to see inside the pool.",
+    "Włącz Wolniej i przelej lawę. Chochla mieści 22,32 l. W WebGPU każda kropka lawy to 36 ml. Włącz Rdzeń i zajrzyj pod powierzchnię jeziora.",
   ],
   [
     "WAVE",
@@ -32,8 +32,8 @@ const steps = [
     "Ciepło",
     "Quench a hot spot",
     "Schłodź lawę",
-    "Fill the mould. Turn on Core in More, then wet just one end. Compare the local core temperature in front with the surface behind it.",
-    "Wypełnij formę. Włącz Rdzeń w menu Więcej i polej tylko jeden koniec. Z przodu zobaczysz temperaturę wnętrza w danym miejscu, z tyłu temperaturę powierzchni.",
+    "Fill the mould. Turn on Core in More, then wet just one end. Watch the cold layer grow above the hot interior. Switch on Thermal to follow the cooling front.",
+    "Wypełnij formę. Włącz Rdzeń w menu Więcej i polej tylko jeden koniec. Zobacz, jak zimna warstwa narasta nad gorącym wnętrzem. Włącz termowizję i śledź postęp chłodzenia.",
   ],
   [
     "SOLID",
@@ -68,8 +68,8 @@ const steps = [
     "Laboratorium",
     "Molten Lava Playground",
     "Laboratorium lawy",
-    "Pour into the iron mould on the right. Cool the casting with water, then lift it out. Refill in the pool. Open More to try a second ladle, glass, ice or wood.",
-    "Wlej lawę do żeliwnej formy po prawej. Schłodź odlew wodą i wyjmij go. Nabierz lawy z jeziora. W menu Więcej znajdziesz drugą chochlę, szkło, lód i drewno.",
+    "Pour into the iron mould on the right. Sweep the water jet from end to end until the casting solidifies, then lift it out. Refill in the pool. Open More to try a second ladle, glass, ice or wood.",
+    "Wlej lawę do żeliwnej formy po prawej. Przesuwaj strumień wody od końca do końca formy. Wyjmij zastygły odlew. Nabierz lawy z jeziora. W menu Więcej znajdziesz drugą chochlę, szkło, lód i drewno.",
   ],
 ];
 export const lavaLesson = {

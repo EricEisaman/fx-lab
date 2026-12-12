@@ -161,7 +161,14 @@ try {
     })()`,
   });
   const { watchGPU } = await import("./volcano-webgpu.mjs");
-  await call("Page.addScriptToEvaluateOnNewDocument", { source: "(" + watchGPU.toString() + ")()" });
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source:
+      "(" +
+      watchGPU
+        .toString()
+        .replace("window.inspectGPU=", "window.readGrains=()=>copy('lava-particles');window.inspectGPU=") +
+      ")()",
+  });
   await call("Page.navigate", {
     url:
       "http://127.0.0.1:" +
@@ -181,6 +188,41 @@ try {
   if (mode === "fallback") assert.ok(await evaluate("l.getRendererInfo().fallbackReason"));
   if (!(await evaluate("!!l"))) throw Error("Boot failed: " + errors.join("\n"));
   const records = [];
+  const gpu = ready.backend === "webgpu";
+  // Read the particle buffer independently of telemetry. This is diagnostic
+  // work outside the instrumented frame, never part of the production page.
+  async function checkGrains() {
+    const sample = await evaluate(`(async()=>{
+      const f=new Float32Array(await readGrains()), stats=l.getState().fluid
+      const result={lava:0,liquid:0,held:0,lifted:0,deep:0,hot:0,cold:0,stats}
+      if(!f.every(Number.isFinite))throw Error("Nonfinite particle")
+      for(let i=0;i<f.length;i+=24){
+        if(!f[i+7])continue
+        const tag=f[i+23],y=f[i+1]
+        if(tag===3){result.liquid+=Math.round(f[i+7]*1000);continue}
+        result.lava+=f[i+7]
+        if(tag===1)result.held++
+        if(tag>=10)result.lifted++
+        if(y<-.12){result.deep++;if(f[i+3]>.65)result.hot++}
+        if(y>-.10&&f[i+3]<.46)result.cold++
+      }
+      return result
+    })()`);
+    const { stats } = sample;
+    assert.equal(sample.lava, 37364 * 36);
+    assert.equal(stats.balance.error, 0);
+    assert.equal(stats.faults + stats.rejectedDrops, 0);
+    assert.equal(sample.lifted, stats.lifted);
+    assert.equal(sample.held, stats.held);
+    assert.equal(
+      sample.liquid,
+      Math.round(
+        (stats.water.supplied + stats.water.melted - stats.water.drained - stats.water.evaporated) * 1e9,
+      ),
+    );
+    assert.ok(sample.deep > 13000 && sample.hot > sample.deep * 0.8);
+    return sample;
+  }
   const snap = async (name) => {
     const record = await evaluate(
       "(async()=>{const gpu=l.getRendererInfo().backend==='webgpu';gpu?beginGPUFrame():glStart();await d.step(1/60);return [l.getPerfStats(),gpu?endGPUFrame():glEnd()]})()",
@@ -190,12 +232,19 @@ try {
     assert.equal(stats.drawCalls, counters.drawCalls);
     if (ready.backend === "webgpu") {
       assert.ok(counters.drawCalls <= 24 && counters.computeDispatches <= 40);
-      assert.equal(counters.textureWrites + counters.readbacks, 0);
+      assert.equal(counters.computeDispatches, stats.computeDispatches);
+      assert.equal(counters.readbacks, stats.readbacks);
+      assert.ok(counters.readbacks <= 1 && stats.readbackBytes <= (256 + 22 * 16) * counters.readbacks);
+      const state = await evaluate("l.getState().fluid");
+      assert.equal(state.faults + state.rejectedDrops, 0);
+      assert.equal(state.balance.error, 0);
+      assert.equal(state.water.error, 0);
       assert.equal(counters.submissions, 1);
+      assert.equal(stats.submissions, counters.submissions);
     }
     if (ready.backend === "webgpu")
       assert.ok(counters.bufferUploadBytes <= 8192, name + " bytes " + counters.bufferUploadBytes);
-    assert.equal(counters.readbacks, 0);
+    if (!gpu) assert.equal(counters.readbacks, 0);
     assert.equal(counters.textureWrites, 0);
     if (name === "water") console.log("Water contact", counters);
     records.push([name, counters.bufferUploadBytes]);
@@ -228,10 +277,11 @@ try {
   console.log("During pour", state.load, reported, measured);
   assert.ok(state.load > 0 && state.load < 124);
   for (const key of ["drawCalls", "bufferUploadBytes"]) assert.equal(reported[key], measured[key], key);
-  assert.equal(measured.readbacks, 0);
+  assert.equal(measured.readbacks, gpu ? 1 : 0);
   assert.equal(measured.textureWrites, 0);
   if (ready.backend === "webgpu") {
-    assert.equal(measured.computeDispatches, 10);
+    assert.equal(measured.computeDispatches, 24);
+    await checkGrains();
     assert.equal(measured.computeDispatches, reported.computeDispatches);
     assert.ok(measured.bufferUploadBytes <= 8192);
     assert.equal(measured.submissions, 1);
@@ -250,10 +300,15 @@ try {
   const early = await evaluate("l.getState()");
   assert.ok(!early.mould.ready && early.mould.solid > 0 && early.mould.solid < early.mould.volume * 0.9);
   assert.ok(early.water.flight > 0 && early.water.evaporated > 0 && Math.abs(early.water.error) < 1e-8);
-  await evaluate("run(125)");
+  if (gpu) {
+    await evaluate(
+      "(async()=>{for(let j=0;j<12;j++){d.pointerMove(.434, .1*Math.sin(j*1.35));await run(26)}})()",
+    );
+  } else await evaluate("run(125)");
   await evaluate("d.pointerUp();d.setStep(3);d.setSplit(true,.5);run(18)");
   await snap("heat");
   const cool = await evaluate("l.getState()");
+  console.log("Cooling", cool.landed, cool.mould, cool.fluid?.peakNodes);
   assert.ok(cool.landed === 124 && cool.mould.ready && cool.mould.heat < 0.46 && early.steam > 0);
   await evaluate("l.selectTool('mould');d.pointerDown(.41,0);d.pointerMove(.63,.02);run(20)");
   assert.ok(await evaluate("l.getState().casts===1&&l.getState().grabbed"));
@@ -261,6 +316,7 @@ try {
     "d.pointerUp();d.setSplit(false);d.setStep(7);l.selectTool('ladle');d.pointerDown(-.21,0);d.pointerUp();run(63)",
   );
   await snap("lift");
+  if (gpu) assert.ok((await checkGrains()).lifted > 420);
   assert.equal(await evaluate("l.getState().load"), 124);
   for (let i = 0; i < 8; i++) {
     const stage = await evaluate(
@@ -314,7 +370,7 @@ try {
   await evaluate("l.selectTool('water');d.pointerDown(.41,0);run(24)");
   await evaluate("l.setOption('cut',true);l.setOption('macro',true)");
   await snap("core");
-  await evaluate("run(156)");
+  await evaluate(gpu ? "run(360)" : "run(156)");
   await evaluate("d.pointerUp();l.setOption('cut',false);l.selectTool('mould');d.pointerDown(.41,0);run(24)");
   assert.ok(await evaluate("l.getState().casts===1&&l.getState().grabbed"), "lift the sealed casting");
   await snap("seal");
@@ -325,11 +381,17 @@ try {
   await evaluate("run(80)");
   await evaluate("l.setOption('hands',true);run(20)");
   await snap("grip");
+  const caught = await evaluate("l.getState().vessels[0].count");
   await evaluate("d.setStep(0);d.pointerDown(-.19,0);d.pointerUp();run(67)");
   await snap("particles");
   await evaluate("d.setStep(7);l.selectTool('wood');d.pointerDown(.04,0);d.pointerUp();run(54)");
   await snap("wood");
-  assert.ok(await evaluate("l.getState().load>110 && l.getState().vessels[0].count===0"));
+  if (gpu) {
+    const x = await evaluate("l.getState()");
+    console.log("Glass dispensed and scooped", caught, x.load, x.vessels[0].count);
+    assert.ok(caught > 82 && x.load >= caught - 2 && x.load <= caught + 2 && x.vessels[0].count < 2);
+    await checkGrains();
+  } else assert.ok(await evaluate("l.getState().load>110 && l.getState().vessels[0].count===0"));
   await evaluate(
     "d.resetEffect();d.setStep(7);l.selectTool('glass');d.pointerDown(.55,-.22);d.pointerUp();run(15)",
   );
@@ -341,6 +403,39 @@ try {
     JSON.stringify(cup.water),
   );
   await evaluate("d.pointerUp()");
+  if (gpu) {
+    await checkGrains();
+    await evaluate("d.resetEffect();d.setHud(false);l.selectTool('water');d.pointerDown(-.21,0);run(105)");
+    await snap("quench");
+    const cold = await checkGrains();
+    assert.ok(cold.cold > 40);
+    await evaluate("d.pointerUp();l.selectTool('tongs');d.pointerDown(-.21,0);run(22)");
+    await snap("crust");
+    assert.ok((await checkGrains()).lifted > 10);
+    await evaluate("d.pointerMove(-.07,.15);run(25)");
+    await evaluate("d.pointerUp();run(155)");
+    assert.equal((await checkGrains()).lifted, 0, "remelt loose crust returned to the lake");
+    assert.equal(await evaluate("l.getState().stones"), 0, "release the carrier as well");
+    const [burst, actual] = await evaluate(
+      "(async()=>{beginGPUFrame();await d.step(.1);return [l.getPerfStats(),endGPUFrame()]})()",
+    );
+    assert.equal(burst.simulationSteps, 6);
+    for (const key of ["drawCalls", "submissions", "readbacks", "computeDispatches", "bufferUploadBytes"])
+      assert.equal(burst[key], actual[key], key);
+    assert.equal(actual.textureWrites, 0);
+    await evaluate(
+      "d.pointerUp();d.resetEffect();l.selectTool('ice');d.pointerDown(-.31,.1);d.pointerUp();d.pointerDown(0,0);d.pointerUp();run(76)",
+    );
+    await snap("melt");
+    const melt = (await checkGrains()).stats.water;
+    assert.ok(!melt.supplied && melt.melted > 0.0024 && melt.evaporated > 0.0001);
+    await evaluate("d.resetEffect();l.selectTool('water');d.pointerDown(.62,-.23);run(1120)");
+    await snap("runoff");
+    const wet = (await checkGrains()).stats;
+    assert.ok(wet.water.supplied > 0.04 && wet.water.retained > 0.025 && wet.mergedDrops > 3000);
+    console.log("Continuous stream", wet.water, wet.peakNodes, wet.rejectedDrops);
+    await evaluate("d.pointerUp()");
+  }
   await size(390, 844, true);
   await evaluate("d.resetEffect();d.setHud(true);d.setStep(7);d.setSplit(false);run(28)");
   await snap("mobile");

@@ -296,6 +296,7 @@ export function createWater(s, voice, puff, rand) {
       jug.height = 0;
       jug.angle = 0.3;
     }
+    if (s.volume) return;
     move();
     if (s.wind > 0.2) film.push(s.x, s.z, 0.5, s.rx * s.wind, s.rz * s.wind);
     if (s.tool === "rod" && (s.held || s.latch > 0)) film.push(s.x, s.z, 0.14, vx, vz);
@@ -311,11 +312,15 @@ export function createWater(s, voice, puff, rand) {
   // contact. Only the water that boils produces steam and a hiss.
   function meltIce(o) {
     const volume = 7.32 * o.r ** 3;
-    const rate = clamp((b.T[key(o.x, o.z)] - 0.08) * 1.5) * STEP * 0.0022;
+    const rate = clamp(((o.contactHeat ?? b.T[key(o.x, o.z)]) - 0.08) * 1.5) * STEP * 0.0022;
     const amount = volume - rate < 7.32 * 0.018 ** 3 ? volume : rate;
     if (!amount) return;
     o.r = Math.cbrt(Math.max(0, volume - amount) / 7.32);
     melted += amount;
+    if (s.volume) {
+      s.volume.ice.set(o, (s.volume.ice.get(o) || 0) + Math.round(amount * 1e9));
+      return;
+    }
     b.disturb(o.x, o.z, 0.18, 0, -amount * 110);
     film.land(o.x, o.z, amount, 0.7, 0, 0);
   }

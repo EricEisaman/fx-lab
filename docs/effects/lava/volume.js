@@ -8,7 +8,7 @@ export async function makeVolume(device, module, group, params, field, sampler) 
   );
   const code = `
  @group(0) @binding(0) var<uniform> u:array<vec4f,12>;
- @group(0) @binding(1) var<storage,read> field:array<vec2u>;
+ @group(0) @binding(1) var<storage,read> field:array<vec4u>;
  @group(0) @binding(2) var src:texture_3d<f32>;
  @group(0) @binding(3) var dst:texture_storage_3d<rgba8unorm,write>;
  @group(0) @binding(4) var smp:sampler;
@@ -16,8 +16,8 @@ export async function makeVolume(device, module, group, params, field, sampler) 
    let diff=p-l.xyz;return l.w/(.14+dot(diff,diff));
  }
  fn energy(i:u32)->f32{
-   let cell=unpack4x8unorm(field[i].x);
-   return cell.z*cell.z*cell.z*step(.24,cell.w);
+   let temp=f32(field[i].z&65535u)/13000.;
+   return temp*temp*temp;
  }
  @compute @workgroup_size(4,4,4)
  fn main(@builtin(global_invocation_id) id:vec3u){
@@ -28,16 +28,18 @@ export async function makeVolume(device, module, group, params, field, sampler) 
     let mouse=pos-u[9].xyz;
     let wind=max(0.,-u[9].w)*exp(-dot(mouse,mouse)*2.1);
     let v=vec3f(.22*sin(pos.z*4.2+t*1.38),.53+.093*sin(pos.x*3.1+t*1.7),.12*cos(pos.x*4.7-t))+wind*u[1].xyz;
-    let uvw=at-v*dt/vec3f(4.8,2.,4.);
+    let gas=textureSampleLevel(src,smp,at,0.);
+    let rise=gas.x*.28+gas.y*.88+gas.z*.12;
+    let curl=vec3f(sin(pos.z*13.+t*3.),.4*sin(pos.x*14.+pos.z*8.),-cos(pos.x*11.-t*3.1));
+    let uvw=at-(v+vec3f(0.,rise,0.)+curl*(.06+.21*gas.y))*dt/vec3f(4.8,2.,4.);
     var old=textureSampleLevel(src,smp,uvw,0.);
     if(u[3].w<0. || uvw.y<.03){old=vec4f(0.);}
     let i=(id.z*2u+1u)*97u+id.x*2u+1u;
     let hot=energy(i)*.45+(energy(i-1u)+energy(i+1u)+energy(i+97u)+energy(i-97u))*.1375;
-    let surface=unpack4x8unorm(field[i].x);
-    let h=surface.x/.66-.25;
+    let h=max(bitcast<f32>(field[i].x),f32(field[i].z>>16u)/5000.-.4);
     let above=pos.y-h;
     let emitting=1.-smoothstep(.0,.21,abs(above-.09));
-    let boiling=f32((field[i].x>>28u)&3u)/3.;
+    let boiling=f32((field[i].w|field[i-1u].w|field[i+1u].w|field[i-97u].w|field[i+97u].w)>>8u)/255.;
     let wet=boiling*emitting;
     let smoke=clamp(old.x*exp(-dt*1.31)+dt*emitting*hot*(.37+.18*sin(pos.x*9.+t)),0.,1.);
     let steam=clamp(old.y*exp(-dt*1.92)+dt*wet*3.4,0.,1.);

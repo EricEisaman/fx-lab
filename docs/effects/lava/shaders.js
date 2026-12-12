@@ -343,7 +343,7 @@ const body = `
       dark+=fire(buried)*fractures*(.16+.42*grain)*smoothstep(.1,.79,grain);
       col=mix(col,dark,shell);
     }
-    if(u.info.z>.5&&m.x<.5&&p.x>.874&&p.x<1.244&&abs(p.z-.02)<.397){
+    if(u.info.z>.5&&m.x<.5&&m.z<1.5&&p.x>.874&&p.x<1.244&&abs(p.z-.02)<.397){
       if(p.z>.02){heat=uv.x*1.3;col=fire(heat)*(.7+.38*grain);}
       if(abs(p.z-.02)<.005){col=vec3(.32,1.29,1.2);}
     }
@@ -499,7 +499,12 @@ fn readScene(uv:vec2f,lod:f32)->vec3f{
 }
 @fragment fn fragment(@location(0) uv:vec2f)->@location(0) vec4f{
 ` +
-      math(postBody, true) +
+      math(
+        postBody
+          .replace("abs(tag(uv)-.66)<.009", "abs(tag(uv)-.63)<.114")
+          .replace("c=c*.86+transmitted*vec3(.38,.47,.54);", "c=c*.74+transmitted*vec3(.23,.27,.31);"),
+        true,
+      ) +
       "return result;}"
     );
   return (
@@ -522,3 +527,61 @@ void main(){
   uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
   gl_Position=vec4(uv*2.0-1.0,0.0,1.0);
 }`;
+
+// Apply the same basalt, HDR and water materials to the reconstructed
+// intersection. Neighbours across silhouettes must not bend the normal.
+export function fluidMaterial() {
+  return (
+    uniforms(true) +
+    math(noise, true) +
+    `
+@group(0) @binding(1) var fluidTex:texture_2d<f32>;
+@vertex fn full(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
+ return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.-1.,0.,1.);
+}
+struct OutPixel{@location(0) value:vec4f,@builtin(frag_depth) depth:f32}
+fn deltaZ(xy:vec2i,axis:vec2i,z:f32)->f32{
+ let a=textureLoad(fluidTex,xy+axis,0).x-z;
+ let b=z-textureLoad(fluidTex,xy-axis,0).x;
+ return clamp(select(select(b,a,abs(a)<abs(b)),(a+b)*.5,abs(a-b)<.016),-.016,.016);
+}
+@fragment fn fluid(@builtin(position) coord:vec4f)->OutPixel{
+ let ij=vec2i(coord.xy);
+ let s=textureLoad(fluidTex,ij,0);
+ let z=max(.01,s.x);
+ let sx=coord.x/u.info.x;
+ let slopes=(coord.xy/u.info.xy*2.-1.)/vec2f(u.right.w,-u.up.w);
+ let dir=u.fwd.xyz+slopes.x*u.right.xyz+slopes.y*u.up.xyz;
+ let wp=u.eye.xyz+dir*z;
+ let du=u.right.xyz*(2.*z/(u.info.x*u.right.w))+dir*deltaZ(ij,vec2i(1,0),z);
+ let dv=u.up.xyz*(2.*z/(u.info.y*u.up.w))-dir*deltaZ(ij,vec2i(0,1),z);
+ let wn=normalize(cross(du,dv));
+ let isWater=s.y<0.;
+ let m=select(vec4f(0.,max(.01,s.y),2.,0.),vec4f(6.,clamp((-1.-s.y)*.27,.025,.27),.83,0.),isWater);
+ let uv=s.zw;
+` +
+    math(body, true) +
+    `
+ if(s.x<=.01){discard;}
+ if(!isWater&&stage<1.){
+   let intensity=(.32+.68*sat(dot(view,n)))*(.48+.52*smoothstep(-.26,.06,wp.y));
+   let grainColor=mix(vec3f(.09,.40,.56),vec3f(.73,.42,.13),smoothstep(.1,.45,wp.y));
+   return OutPixel(vec4f(grainColor*intensity,1.),1.003-.033/z);
+ }
+ if(!isWater&&u.info.z>.5&&abs(wp.z-.02)<.04&&stage>2.&&u.clock.w<.5){
+   return OutPixel(vec4f(sqrt(thermal(heat)*.18),1.),1.003-.033/z);
+ }
+ if(isWater&&u.clock.w<.5&&stage>0.){
+   let rim=pow(1.-clamp(abs(dot(view,n)),0.,1.),2.);
+   let reflected=reflect(-view,n);
+   let fireSide=pow(sat(dot(reflected,normalize(vec3f(-.94,.04,-.24)))),4.);
+   let gloss=pow(sat(dot(reflected,normalize(vec3f(.21,.56,-.44)))),22.);
+   let spray=smoothstep(.15,.32,wp.y);
+   let shade=result.xyz*mix(vec3f(.56,.59,.65),vec3f(.77,.95,1.),spray)
+     +vec3f(.37,.13,.022)*fireSide+vec3f(.42,.52,.62)*gloss;
+   return OutPixel(vec4f(shade,.524+.208*rim),1.003-.033/z);
+ }
+ return OutPixel(result,1.003-.033/z);
+}`
+  );
+}

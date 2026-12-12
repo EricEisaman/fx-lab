@@ -540,3 +540,59 @@ test("water and core updates share a capped packet with a fully changing bank", 
   assert.equal(next[0] >>> 16, 1);
   assert.equal(next.at(-1), i);
 });
+
+test("GPU seed fills eight depths and one calibrated ladle with disjoint mobile grains", async () => {
+  const { seedFluid } = await import("../docs/effects/lava/solver.js");
+  const { GRAIN } = await import("../docs/effects/lava/flip.js");
+  const { seed, count, bed } = seedFluid();
+  const depths = new Set();
+  let held = 0;
+  assert.equal(seed.length, count * 24);
+  assert.equal(bed.length, N * 4);
+  for (let p = 0; p < seed.length; p += 24) {
+    const x = seed[p],
+      y = seed[p + 1],
+      z = seed[p + 2];
+    assert.equal(seed[p + 7], GRAIN);
+    if (seed[p + 23] === 1) {
+      assert.ok(Math.hypot(x - 0.035, y - 0.46, z - 0.08) < 0.205 && y < 0.46);
+      held++;
+    } else {
+      assert.ok(bed[key(x, z) * 4 + 1] && y > bed[key(x, z) * 4] && y < 0);
+      depths.add(y);
+    }
+  }
+  assert.equal(depths.size, 8);
+  assert.equal(held, 620);
+  assert.ok(Math.abs(held * GRAIN * 1e-6 - LIMIT * UNIT) < 1e-10);
+  assert.equal(count, 37364);
+});
+test("GPU ledger detects lost grains, accounts for melted ice, and blocks lifting a hot core", async () => {
+  const { telemetry } = await import("../docs/effects/lava/solver.js");
+  const a = new Uint32Array(64);
+  a[31] = 36000 * 500;
+  a[3] = 450;
+  a[4] = 449;
+  a[5] = 580;
+  a[33] = 128000;
+  a[42] = 8000;
+  a[34] = 32000;
+  a[35] = 6000;
+  a[43] = 500;
+  a[13] = 89500;
+  a[14] = 9000;
+  a[10] = 54000;
+  const s = telemetry(a, 500);
+  assert.equal(s.balance.error, 0);
+  assert.equal(s.water.error, 0);
+  assert.equal(Math.round(s.water.supplied * 1e9), 120000);
+  assert.equal(Math.round(s.water.retained * 1e9), 26500);
+  assert.equal(s.mould.ready, false);
+  a[5] = 380;
+  a[31] -= 36000;
+  a[13]--;
+  const t = telemetry(a, 500);
+  assert.equal(t.mould.ready, true);
+  assert.equal(t.water.error, 1e-9);
+  assert.equal(Math.round(t.balance.error * 1e9), -36000);
+});
