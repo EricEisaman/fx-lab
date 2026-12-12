@@ -184,7 +184,9 @@ float lamp(vec3 p,vec3 n,vec4 center){
   return visibility*center.w*(0.23+0.77*max(dot(n,normalize(delta)),0.0))/(0.064+dot(delta,delta));
 }
 `;
-const body = `
+// Water never uses the stone bump. Omitting its screen derivatives here
+// allows empty or occluded water pixels to return before shading.
+const materialBody = (waterOverlay = false) => `
   float stage=max(0.0,u.clock.y-step(sx,u.clock.z));
   float t=u.clock.x;
   vec3 p=wp;
@@ -198,12 +200,17 @@ const body = `
   float grain=fbm(st*26.0);
   vec2 stone=st*8.0+vec2(grain*0.52);
   float splitRock=abs(noise2(stone)-0.48);
-  float relief=0.022*grain+0.003*fine-0.007*exp(-splitRock*64.0);
+${
+  waterOverlay
+    ? "  vec3 bump=n;"
+    : `  float relief=0.022*grain+0.003*fine-0.007*exp(-splitRock*64.0);
   vec3 tangent=cross(dFdy(p),n);
   vec3 bitangent=cross(n,dFdx(p));
   float det=dot(dFdx(p),tangent);
   vec3 grad=dFdx(relief)*tangent+dFdy(relief)*bitangent;
   vec3 bump=normalize(n-sign(det)*grad/max(abs(det),0.0000001)*0.32);
+`
+}
   float radius=length((p.xz+vec2(0.42,0.0))*vec2(0.88,1.0));
   vec3 lavaDir=vec3(-0.42,0.01,0.0)-p;
   float lake=sat(1.57-radius*0.78)*max(0.08,0.5+0.5*dot(n,normalize(lavaDir)));
@@ -391,6 +398,7 @@ const body = `
   vec4 result=vec4(sqrt(clamp(color*0.18,vec3(0.0),vec3(1.0))),alpha);
 `;
 export function fragment(gpu) {
+  const body = materialBody();
   if (gpu)
     return (
       uniforms(true) +
@@ -563,20 +571,6 @@ fn deltaZ(xy:vec2i,axis:vec2i,z:f32)->f32{
  let ij=vec2i(coord.xy);
  let s=textureLoad(fluidTex,ij,0);
  let z=max(.01,s.x);
- let sx=coord.x/u.info.x;
- let slopes=(coord.xy/u.info.xy*2.-1.)/vec2f(u.right.w,-u.up.w);
- let dir=u.fwd.xyz+slopes.x*u.right.xyz+slopes.y*u.up.xyz;
- let wp=u.eye.xyz+dir*z;
- let du=u.right.xyz*(2.*z/(u.info.x*u.right.w))+dir*deltaZ(ij,vec2i(1,0),z);
- let dv=u.up.xyz*(2.*z/(u.info.y*u.up.w))-dir*deltaZ(ij,vec2i(0,1),z);
- let wn=normalize(cross(du,dv));
- let isWater=s.y<0.;
- let m=select(vec4f(0.,max(.01,s.y),2.,0.),vec4f(6.,clamp((-1.-s.y)*.27,.025,.27),.83,0.),isWater);
- let bankDrop=s.z< -1.;
- let uv=select(vec2f(s.z,select(s.w,0.,s.w>.74)),vec2f(0.),bankDrop);
-` +
-    math(body, true) +
-    `
 ${
   overlay
     ? `
@@ -586,6 +580,20 @@ ${
  }`
     : "if(s.x<=.01){discard;}"
 }
+ let sx=coord.x/u.info.x;
+ let slopes=(coord.xy/u.info.xy*2.-1.)/vec2f(u.right.w,-u.up.w);
+ let dir=u.fwd.xyz+slopes.x*u.right.xyz+slopes.y*u.up.xyz;
+ let wp=u.eye.xyz+dir*z;
+ let du=u.right.xyz*(2.*z/(u.info.x*u.right.w))+dir*deltaZ(ij,vec2i(1,0),z);
+ let dv=u.up.xyz*(2.*z/(u.info.y*u.up.w))-dir*deltaZ(ij,vec2i(0,1),z);
+ let wn=normalize(cross(du,dv));
+ let isWater=${overlay};
+ let m=select(vec4f(0.,max(.01,s.y),2.,0.),vec4f(6.,clamp((-1.-s.y)*.27,.025,.27),.83,0.),isWater);
+ let bankDrop=s.z< -1.;
+ let uv=select(vec2f(s.z,select(s.w,0.,s.w>.74)),vec2f(0.),bankDrop);
+` +
+    math(materialBody(overlay), true) +
+    `
  if(bankDrop&&stage>=4.&&u.clock.w<.5){
    // Cooler, basalt-rich contact line and a thicker incandescent centre.
    let top=sat(-s.z-2.);

@@ -1,6 +1,6 @@
 import { N, STEP, wx, wz } from "./bath.js";
 import { createModel } from "./model.js";
-import { geometry, instances, packSurface, add, cross } from "./geometry.js";
+import { geometry, instances, add, cross } from "./geometry.js";
 import { makeGPU } from "./webgpu.js";
 import { makeGL } from "./webgl.js";
 import { panel } from "./panel.js";
@@ -60,8 +60,7 @@ export async function createLavaEffect(gl, opts) {
     batch = instances(shapes);
   const audio = createFoley(opts.audio),
     s = createModel(audio.play);
-  const packed = new Uint8Array(N * 8),
-    frame = new Float32Array(48);
+  const frame = new Float32Array(48);
   let dirty = true;
   let backend,
     reason = "",
@@ -79,7 +78,7 @@ export async function createLavaEffect(gl, opts) {
       s.volume = null;
       s.reset();
     }
-    backend = makeGL(gl || opts.getWebGL(), shapes);
+    backend = makeGL(gl || opts.getWebGL(), shapes, s.bath);
     if (visible) {
       backend.resize(width, height);
       opts.onRendererChange?.();
@@ -126,7 +125,16 @@ export async function createLavaEffect(gl, opts) {
   const info = () => ({ backend: backend.backend, fallbackReason: reason });
   const api = {
     getRendererInfo: info,
-    getPerfStats: () => ({ ...work }),
+    getPerfStats() {
+      const { indirectWater, ...stats } = work;
+      if (indirectWater) {
+        // The two water draws each submit two triangles per surviving drop.
+        // Live telemetry can lag. The director awaits the sample at checkpoints.
+        stats.waterSampleTick = s.volume?.stats.tick;
+        stats.triangles += 4 * (s.volume?.stats.waterParticles ?? 0);
+      }
+      return stats;
+    },
     selectTool: (name) => s.select(name),
     setOption: (key, value) => ui.option(key, value),
     getState: () => ({
@@ -333,7 +341,6 @@ export async function createLavaEffect(gl, opts) {
           for (let j = 0; j < 3; j++) frame[k + j] /= power;
           frame[k + 3] = (0.061 * power) / (power + 7);
         }
-        if (backend.backend === "webgl2") packSurface(s.bath, packed);
       }
       const flow = s.particles.find((p) => !p.held && p.kind === "lava");
       frame.set(flow ? [flow.x, flow.y, flow.z, flow.heat * 0.026] : [0, 0, 0, 0], 32);
@@ -347,7 +354,7 @@ export async function createLavaEffect(gl, opts) {
         [32, 40, 44].forEach((index, i) => frame.set(lights?.[i] || [0, 0, 0, 0], index));
       }
       const groups = batch(s, view, stage);
-      const uploaded = backend.draw(frame, dirty ? packed : null, groups, s.bath);
+      const uploaded = backend.draw(frame, dirty, groups);
       work = {
         drawCalls: groups.length + (uploaded?.drawCalls || 1),
         submissions: uploaded?.submissions || 0,
@@ -355,9 +362,8 @@ export async function createLavaEffect(gl, opts) {
         readbackBytes: uploaded?.readbackBytes || 0,
         simulationSteps: uploaded?.frames || 0,
         computeDispatches: uploaded?.dispatches || 0,
-        bufferUploadBytes:
-          uploaded?.bytes ??
-          (dirty ? packed.byteLength : 0) + frame.byteLength + groups.reduce((v, g) => v + 64 * g.count, 0),
+        bufferUploadBytes: uploaded.bytes,
+        indirectWater: uploaded?.indirectWater,
         triangles:
           (uploaded?.triangles ?? 1) +
           groups.reduce((v, g) => v + (shapes[g.name].indices.length / 3) * g.count, 0),

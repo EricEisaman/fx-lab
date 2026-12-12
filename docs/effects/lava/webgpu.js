@@ -149,7 +149,7 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
       );
     }
     let prevTime = Infinity;
-    function draw(uniforms, packed, batches) {
+    function draw(uniforms, dirty, batches) {
       const enc = device.createCommandEncoder();
       let bytes = uniforms.byteLength;
       // Retain static ironwork and scenery. Only stream the changing span.
@@ -172,13 +172,15 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
       const res = solver.advance(enc, diagnostics);
       const costs = solver.frameWork(res);
       bytes += costs.bytes;
-      if (packed) {
+      if (dirty) {
         uniforms[15] = prevTime > uniforms[16] ? -0.01667 : Math.min(0.11, uniforms[16] - prevTime);
         air.step(enc);
         prevTime = uniforms[16];
       }
       const water = solver.hasWater;
-      solver.display.reconstruct(enc);
+      if (water) solver.display.prepareWater();
+      const filter = uniforms[17] >= 0.5;
+      solver.display.reconstruct(enc, false, filter);
       let pass = enc.beginRenderPass({
         colorAttachments: [
           {
@@ -216,7 +218,7 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
         // Reuse the depth reconstruction attachments. Keep the opaque
         // lava intersection behind the sheet and composite the glass last.
         pass.end();
-        solver.display.reconstruct(enc, true);
+        solver.display.reconstruct(enc, true, filter);
         pass = enc.beginRenderPass({
           colorAttachments: [{ view: first, loadOp: "clear", clearValue: [0, 0, 0, 1], storeOp: "store" }],
           depthStencilAttachment: {
@@ -265,9 +267,10 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
         readbacks: costs.readbacks,
         readbackBytes: costs.readbackBytes,
         drawCalls: water ? 6 : 3,
-        dispatches: costs.dispatches + 8 + Number(!!packed) + (water ? 2 : 0),
+        dispatches: costs.dispatches + 6 + Number(dirty) + (filter ? (water ? 4 : 2) : 0),
         frames: costs.frames,
-        triangles: 2 + Number(water) + 2 * (solver.count + (water ? solver.waterSlots * 2 : 0)),
+        indirectWater: water,
+        triangles: 2 + Number(water) + 2 * solver.count,
       };
     }
     const error = await device.popErrorScope();

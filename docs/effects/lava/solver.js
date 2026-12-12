@@ -1,11 +1,22 @@
 import { impulse } from "./rigid.js";
 import { createBath, key, N, clamp } from "./bath.js";
-import { SLOTS, GRAIN, WATER, ITERATIONS, HEADER, kernel, contact } from "./flip.js";
+import {
+  SLOTS,
+  GRAIN,
+  WATER,
+  ITERATIONS,
+  HEADER,
+  CONTROL_VECTORS,
+  COMMAND_VECTORS,
+  MAX_MELT,
+  kernel,
+  contact,
+} from "./flip.js";
 import { makeLiquidRender } from "./liquid-render.js";
 
 const stride = 24,
   grain = GRAIN * 1e-6,
-  commandBytes = 1792,
+  commandBytes = COMMAND_VECTORS * 16,
   frameBatch = 3;
 export function seedFluid() {
   const b = createBath(),
@@ -106,6 +117,7 @@ export function telemetry(a, n, total = a) {
     mergedDrops: a[41],
     recirculated: a[32] * grain,
     nodes: a[0],
+    projectionGroups: a[16],
     peakNodes: a[39],
     faults: a[44],
     rejectedDrops: a[38],
@@ -148,7 +160,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
       ...(data ? { mappedAtCreation: true } : {}),
     });
     if (data) {
-      new Float32Array(buf.getMappedRange()).set(data);
+      new data.constructor(buf.getMappedRange()).set(data);
       buf.unmap();
     }
     return buf;
@@ -161,12 +173,24 @@ export async function makeSolver(device, module, group, params, field, s, diagno
   const floor = allocate("floor", bed.byteLength, B.STORAGE | (diagnostics ? B.COPY_SRC : 0));
   const initial = allocate("seed", seed.byteLength, B.COPY_SRC, seed);
   const base = allocate("base", bed.byteLength, B.COPY_SRC, bed);
-  const bins = allocate("scatter", (SLOTS + 1) * 32);
+  const bins = allocate("scatter", (SLOTS + 1) * 28);
   const neighbours = allocate("neighbours", (count + WATER) * 48);
   const grid = allocate("pressure", (SLOTS + 1) * 80);
-  const report = allocate("counters", (HEADER + SLOTS + count + WATER + N) * 4, B.STORAGE | B.COPY_SRC);
+  const waterOffset = (HEADER + SLOTS + count + WATER + N) * 4;
+  const headOffset = waterOffset + WATER * 4;
+  const report = allocate("counters", headOffset + SLOTS * 4, B.STORAGE | B.COPY_SRC | B.VERTEX);
+  // dispatch(x,1,1) followed by draw(4,liveWater,0,0). Only x and liveWater
+  // change. Keep indirect arguments separate from writable shader bindings.
+  const args = allocate(
+    "indirect",
+    28,
+    B.INDIRECT | (diagnostics ? B.COPY_SRC : 0),
+    new Uint32Array([0, 1, 1, 4, 0, 0, 0]),
+  );
   const summary = allocate("sample", HEADER * 4, B.COPY_DST | B.MAP_READ);
-  const uniforms = allocate("commands", commandBytes * frameBatch, B.UNIFORM);
+  const alignment = device.limits.minUniformBufferOffsetAlignment;
+  const align = (bytes) => Math.ceil(bytes / alignment) * alignment;
+  const uniforms = allocate("commands", align(commandBytes) * frameBatch, B.UNIFORM);
   const layout = device.createBindGroupLayout({
     entries: [uniforms, points, bins, grid, report, floor, field, neighbours].map((_, binding) => ({
       binding,
@@ -200,8 +224,15 @@ export async function makeSolver(device, module, group, params, field, s, diagno
       compute: { module: code, entryPoint },
     });
   }
-  const display = await makeLiquidRender(device, module, group, params, points, count + WATER);
-  const controls = new Float32Array((frameBatch * commandBytes) / 4);
+  const display = await makeLiquidRender(device, module, group, params, points, count, {
+    args,
+    report,
+    waterOffset,
+  });
+  const controls = new Float32Array(uniforms.size / 4);
+  const offsets = new Uint32Array(frameBatch);
+  let usedBytes = 0,
+    lastWaterSource = 0;
   let hasWater = false,
     pending = 0,
     reset = true,
@@ -219,6 +250,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
   const api = { tick: 0, nodes: 0, volumeBytes: storage, water: null };
   function onReset() {
     pending = 0;
+    lastWaterSource = 0;
     reset = true;
     serial++;
     lastSample = -99;
@@ -247,9 +279,12 @@ export async function makeSolver(device, module, group, params, field, s, diagno
   }
   function command() {
     if (pending === frameBatch) flush();
-    const frame = controls.subarray((commandBytes / 4) * pending, (commandBytes / 4) * (pending + 1));
-    frame.fill(0);
-    pending++;
+    // Dynamic bindings have a fixed maximum range. Upload only the prefix
+    // consumed by this step and align the start of the next one in a batch.
+    const start = pending ? align(usedBytes) : 0;
+    offsets[pending++] = start;
+    const frame = controls.subarray(start / 4, (start + commandBytes) / 4);
+    frame.fill(0, 0, CONTROL_VECTORS * 4);
     const put = (i, ...a) => frame.set(a, i * 4);
     const c = s.cup,
       m = s.volume;
@@ -264,7 +299,10 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     else put(4, s.x, s.y, s.z, tool);
     put(5, m.vx || 0, 0, m.vz || 0, m.intake);
     const inlet = s.water.jet.pop();
-    if (inlet || m.ice.size) hasWater = true;
+    if (inlet || m.ice.size) {
+      lastWaterSource = tick;
+      hasWater = true;
+    }
     if (inlet) {
       const exact = inlet.amount * 1e9 + m.rounding;
       const uL = Math.round(exact);
@@ -274,31 +312,34 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     }
     for (const [i, o] of s.vessels.entries()) {
       put(8 + i, o.x, o.y, o.z, o.r);
-      put(64 + i, ...o.axis, o.angle);
-      put(66 + i, ...(o.oldCenter || [o.x, o.y, o.z]), o.r);
-      put(68 + i, ...(o.oldAxis || o.axis), 0);
+      put(12 + i, ...o.axis, o.angle);
+      put(14 + i, ...(o.oldCenter || [o.x, o.y, o.z]), o.r);
+      put(16 + i, ...(o.oldAxis || o.axis), 0);
       o.oldAxis = o.axis.slice();
       o.oldCenter = [o.x, o.y, o.z];
     }
-    put(76, s.feed, +(s.handling !== "place"), s.direction, s.sluice);
+    put(18, s.feed, +(s.handling !== "place"), s.direction, s.sluice);
     if (action) put(10, action.x, action.y, action.z, action.id);
     put(11, ...prior, c.stopAt * 5);
     prior = [c.vx, c.vy, c.vz];
+    const meltStart = CONTROL_VECTORS + 3 * s.stones.length;
     let meltCount = 0,
-      source = 58;
+      source = meltStart;
     for (const [o, dose] of m.ice) {
       put(source++, o.x, o.y, o.z, dose);
       meltCount += Math.ceil(dose / 6000);
       m.ice.delete(o);
-      if (source === 64) break;
+      if (source === meltStart + MAX_MELT) break;
     }
-    put(13, 0, 0, 0, meltCount);
+    put(19, +hasWater, 0, 0, meltCount);
+    usedBytes = start + source * 16;
     for (const [j, o] of s.stones.entries()) {
-      put(80 + j, ...(o.q || [0, 0, 0, 1]));
-      put(14 + j * 2, o.x, o.y, o.z, o.cast ? -o.r : o.r);
+      const slot = CONTROL_VECTORS + 3 * j;
+      put(slot + 2, ...(o.q || [0, 0, 0, 1]));
+      put(slot, o.x, o.y, o.z, o.cast ? -o.r : o.r);
       const prev = o.prev || [o.x, o.y, o.z];
       put(
-        15 + j * 2,
+        slot + 1,
         (o.x - prev[0]) * 60,
         (o.y - prev[1]) * 60,
         (o.z - prev[2]) * 60,
@@ -315,7 +356,8 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     for (const k of [33, 34, 35, 42, 43]) extended[k] += (a[k] - extended[k]) >>> 0;
     const data = telemetry(a, count, extended);
     Object.assign(api, data);
-    if (data.tick === tick && !data.waterParticles) hasWater = false;
+    // A delayed sample is valid for dryness until a new water source runs.
+    if (!data.waterParticles && data.tick >= lastWaterSource) hasWater = false;
     if (!s.volume) return;
     s.volume.cast = data.mould;
     s.cup.count = data.held / 5;
@@ -349,9 +391,10 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     if (reset && !pending) command();
     const frames = pending;
     if (!frames) return { bytes: 0, dispatches: 0, readbacks: 0 };
-    const bytes = commandBytes * frames;
+    const bytes = usedBytes;
     device.queue.writeBuffer(uniforms, 0, controls, 0, bytes / 4);
     if (reset) {
+      enc.clearBuffer(bins);
       enc.clearBuffer(points);
       enc.clearBuffer(report);
       enc.copyBufferToBuffer(initial, 0, points, 0, seed.byteLength);
@@ -360,28 +403,39 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     }
     let dispatches = 0;
     for (let f = 0; f < frames; f++) {
-      enc.clearBuffer(bins);
+      // Only the independent contact hash needs a full clear every step.
+      // finish retires occupied projection bins using the active node list.
+      enc.clearBuffer(report, headOffset, SLOTS * 4);
       enc.clearBuffer(report, 0, 32 * 4);
       enc.clearBuffer(report, 45 * 4, (77 - 45) * 4);
       enc.clearBuffer(report, 80 * 4, (HEADER - 80) * 4);
-      const pass = enc.beginComputePass();
+      const offset = offsets[f];
+      const wet = controls[offset / 4 + 19 * 4] !== 0;
+      const slots = count + (wet ? WATER : 0);
+      let pass = enc.beginComputePass();
       function run(name, n) {
         pass.setPipeline(pipes[name]);
-        pass.setBindGroup(0, bg, [f * commandBytes]);
-        pass.dispatchWorkgroups(Math.ceil(n / 128));
+        if (n === undefined) pass.dispatchWorkgroupsIndirect(args, 0);
+        else pass.dispatchWorkgroups(Math.ceil(n / 128));
         dispatches++;
       }
-      run("prepare", WATER);
-      run("scatter", count + WATER);
-      if (hasWater) run("exchange", WATER);
-      run("predict", SLOTS);
-      run("divergence", SLOTS);
-      for (let j = 0; j < ITERATIONS; j++) run(j % 2 ? "oddPass" : "evenPass", SLOTS);
-      run("project", SLOTS);
-      run("gather", count + WATER);
+      pass.setBindGroup(0, bg, [offset]);
+      run("prepare", wet ? WATER : N);
+      run("scatter", slots);
+      if (wet) run("exchange", WATER);
+      pass.end();
+      enc.copyBufferToBuffer(report, 16 * 4, args, 0, 4);
+      pass = enc.beginComputePass();
+      pass.setBindGroup(0, bg, [offset]);
+      run("predict");
+      run("divergence");
+      for (let j = 1; j < ITERATIONS; j++) run(j % 2 ? "oddPass" : "evenPass");
+      run("project");
+      run("gather", slots);
       run("finish", N);
       pass.end();
     }
+    if (hasWater) enc.copyBufferToBuffer(report, 12 * 4, args, 16, 4);
     pending = 0;
     // The director samples only rendered checkpoints, after all catch-up batches.
     const sample = !reading && (diagnostics ? force : tick - lastSample >= 6);
@@ -447,7 +501,6 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     frameWork,
     floor,
     api,
-    waterSlots: WATER,
     get hasWater() {
       return hasWater;
     },

@@ -1,4 +1,3 @@
-import { WATER } from "./flip.js";
 import { fluidMaterial } from "./shaders.js";
 // Depth impostors are rasterised from the solver's actual particles.
 // Filtering the front intersection preserves holes, overhangs and detached drops.
@@ -17,14 +16,17 @@ fn salt(i:u32)->f32{
  n=(n^(n>>16u))*2246822519u;
  return f32(n>>8u)/16777216.;
 }
-@vertex fn vertex(@builtin(vertex_index) n:u32,@builtin(instance_index) index:u32)->V{
+fn impactFrame(along:vec2f)->mat3x3f{
+ return mat3x3f(vec3f(along.x,0.,-along.y),vec3f(0.,1.,0.),vec3f(along.y,0.,along.x));
+}
+fn pointVertex(n:u32,index:u32)->V{
  let p=particles[index];
  let q=p.p.xyz-u[0].xyz;
  let z=dot(q,u[3].xyz);
  let co=vec2f(dot(q,u[1].xyz),dot(q,u[2].xyz));
  let v=vec2f(dot(p.v.xyz,u[1].xyz),dot(p.v.xyz,u[2].xyz));
  let t=vec2f(u[1].w,u[2].w);
- let side=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(1.,1.),vec2f(-1.,-1.),vec2f(1.,1.),vec2f(-1.,1.))[n];
+ let side=array<vec2f,4>(vec2f(1.,-1.),vec2f(1.,1.),vec2f(-1.,-1.),vec2f(-1.,1.))[n];
  let water=p.local.w==3.;
  let small=u[4].y-step((co.x*t.x/z+1.)*.5,u[4].z)<.5;
  let r=select(.027,.0091*pow(max(p.v.w,.01),.33333),water)*select(1.,.33,small);
@@ -32,16 +34,41 @@ fn salt(i:u32)->f32{
  let stretch=clamp(length(v)*.005,0.,.019)*select(1.,0.,small);
  var delta=axis*side.x*(r+stretch)+vec2f(-axis.y,axis.x)*side.y*r;
  var mark=vec4f(0.);
+ var shape=vec3f(r,p.a.w,select(p.b.w,2.+p.c.w,(p.local.w==0.||p.local.w==5.||p.local.w>=10.)&&p.c.w>.19));
  if(!small&&(p.local.w==0.||p.local.w==5.)&&p.local.z>0.){
-   mark=vec4f(p.local.xyz,salt(index));
-   // Conservative screen bounds. The actual outline is evaluated in 3D.
-   delta=side*.084*(1.+length(co)/max(z,.1));
+   let seed=salt(index);
+   let along=normalize(p.local.xy+vec2f(.00001,0.));
+   mark=vec4f(along,p.local.z,seed);
+   let f=min(1.,p.local.z);
+   let pooled=max(0.,p.local.z-1.);
+   let a=.026+.019*length(p.local.xy)+.012*seed;
+   let b=.015+.014*fract(seed*17.73)+.01*pooled;
+   let height=clamp(.000009/(a*b),.007,.016)+.004*pooled;
+   // A footprint needs scale instead of the usual radius and material UV.
+   shape=mix(vec3f(.024),vec3f(a,height,b),f);
+   // Bound the lobed ellipsoid in projection. The rim function below
+   // satisfies |p| <= 1 + .248 + .13*|p|, so 1.44 covers every lobe.
+   let basis=impactFrame(along);
+   let extent=1.44*shape;
+   let depth=z-.012*f*u[3].y;
+   let center=(co-.012*f*vec2f(u[1].y,u[2].y))/max(.001,depth);
+   let dz=extent*(basis*u[3].xyz);
+   let rx=extent*(basis*u[1].xyz)-center.x*dz;
+   let ry=extent*(basis*u[2].xyz)-center.y*dz;
+   let halfBox=vec2f(length(rx),length(ry))/max(.001,depth-length(dz));
+   delta=(center+side*halfBox)*z-co;
  }
  var clip=vec4f((co+delta)*t,z*1.003-.033,z);
  // View the actual hot interior by clipping the front half of the fluid.
  let cut=u[5].z>.5&&p.p.z>.02&&p.local.w!=1.;
  if(p.v.w<=0.||z<=.05||cut||(p.local.w==1.&&u[6].w==0.)){clip=vec4f(-2.,-2.,-1.,1.);}
- return V(clip,side,vec2f(z,r),vec3f(select(p.p.w,-1.-p.p.w,water),p.a.w,select(p.b.w,2.+p.c.w,(p.local.w==0.||p.local.w==5.||p.local.w>=10.)&&p.c.w>.19)),q,mark);
+ return V(clip,side,vec2f(z,shape.x),vec3f(select(p.p.w,-1.-p.p.w,water),shape.yz),q,mark);
+}
+@vertex fn vertex(@builtin(vertex_index) n:u32,@builtin(instance_index) index:u32)->V{
+ return pointVertex(n,index);
+}
+@vertex fn drop(@builtin(vertex_index) n:u32,@location(0) index:u32)->V{
+ return pointVertex(n,index);
 }
 @group(0) @binding(2) var opaqueZ:texture_depth_2d;
 @fragment fn integrate(v:V)->@location(0) f32{
@@ -60,13 +87,8 @@ fn deposit(v:V)->Output{
  let f=min(1.,v.mark.z);
  let pooled=max(0.,v.mark.z-1.);
  let seed=v.mark.w;
- let tilt=length(v.mark.xy);
- let along=normalize(v.mark.xy+vec2f(.00001,0.));
- let basis=mat3x3f(vec3f(along.x,0.,-along.y),vec3f(0.,1.,0.),vec3f(along.y,0.,along.x));
- let a=.026+.019*tilt+.012*seed;
- let b=.015+.014*fract(seed*17.73)+.01*pooled;
- let height=clamp(.000009/(a*b),.007,.016)+.004*pooled;
- let scale=mix(vec3f(.024),vec3f(a,height,b),f);
+ let basis=impactFrame(v.mark.xy);
+ let scale=vec3f(v.z.y,v.state.yz);
  let uv=(v.clip.xy/u[5].xy*2.-1.)/vec2f(u[1].w,-u[2].w);
  let ray=u[3].xyz+u[1].xyz*uv.x+u[2].xyz*uv.y;
  let origin=basis*(ray*v.z.x-v.center+vec3f(0.,.012*f,0.))/scale;
@@ -74,6 +96,7 @@ fn deposit(v:V)->Output{
  let inv=1./dot(axis,axis);
  let closest=-dot(axis,origin)*inv;
  let p=origin+axis*closest;
+ if(dot(p,p)>1.44*1.44){discard;}
  let phase=seed*6.283185;
  let rim=1.+f*(.107*sin(4.4*p.x+phase)*cos(3.*p.z-phase)
         +.086*sin(5.1*p.z+2.7*p.x+phase)+.055*cos(10.*p.x-6.*p.z-phase)
@@ -141,16 +164,41 @@ fn filterDepth(pos:vec2u,axis:vec2i){
 @compute @workgroup_size(8,8) fn smoothX(@builtin(global_invocation_id) id:vec3u){filterDepth(id.xy,vec2i(1,0));}
 @compute @workgroup_size(8,8) fn smoothY(@builtin(global_invocation_id) id:vec3u){filterDepth(id.xy,vec2i(0,1));}
 `;
-export async function makeLiquidRender(device, module, group, params, particles, size) {
+export async function makeLiquidRender(
+  device,
+  module,
+  group,
+  params,
+  particles,
+  count,
+  { args, report, waterOffset },
+) {
   const code = module(splat);
   const depthStencil = { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" };
-  const spheres = await device.createRenderPipelineAsync({
-    layout: "auto",
-    vertex: { module: code, entryPoint: "vertex" },
-    fragment: { module: code, entryPoint: "fragment", targets: [{ format: "rgba16float" }] },
-    depthStencil,
-  });
+  const primitive = { topology: "triangle-strip" };
+  const dropVertex = {
+    module: code,
+    entryPoint: "drop",
+    buffers: [
+      {
+        arrayStride: 4,
+        stepMode: "instance",
+        attributes: [{ shaderLocation: 0, offset: 0, format: "uint32" }],
+      },
+    ],
+  };
+  const surface = (vertex) =>
+    device.createRenderPipelineAsync({
+      layout: "auto",
+      primitive,
+      vertex,
+      fragment: { module: code, entryPoint: "fragment", targets: [{ format: "rgba16float" }] },
+      depthStencil,
+    });
+  const spheres = await surface({ module: code, entryPoint: "vertex" });
+  const drops = await surface(dropVertex);
   const g = group(spheres, { buffer: params }, { buffer: particles });
+  const dropsGroup = group(drops, { buffer: params }, { buffer: particles });
   const blur = module(bilateral);
   const smooth = (entryPoint) =>
     device.createComputePipelineAsync({ layout: "auto", compute: { module: blur, entryPoint } });
@@ -159,7 +207,8 @@ export async function makeLiquidRender(device, module, group, params, particles,
   const additive = { srcFactor: "one", dstFactor: "one" };
   const integrate = await device.createRenderPipelineAsync({
     layout: "auto",
-    vertex: { module: code, entryPoint: "vertex" },
+    vertex: dropVertex,
+    primitive,
     fragment: {
       module: code,
       entryPoint: "integrate",
@@ -177,7 +226,11 @@ export async function makeLiquidRender(device, module, group, params, particles,
   };
   const draw = await material(false),
     overlay = await material(true);
-  let integrateGroup, thicknessPass;
+  function drawDrops(pass) {
+    pass.setVertexBuffer(0, report, waterOffset);
+    pass.drawIndirect(args, 12);
+  }
+  let integrateGroup, thicknessPass, surfaceView;
   let attachments = [],
     targets,
     xGroup,
@@ -198,11 +251,10 @@ export async function makeLiquidRender(device, module, group, params, particles,
         make("rgba16float", rw),
         make("rgba16float", rw),
         make("depth24plus", U.RENDER_ATTACHMENT),
-        make("r16float", U.RENDER_ATTACHMENT | U.TEXTURE_BINDING),
-        make("rgba8unorm", U.RENDER_ATTACHMENT | U.TEXTURE_BINDING),
-        make("depth24plus", U.RENDER_ATTACHMENT | U.TEXTURE_BINDING),
       ];
-      const [a, b, d, thickness, background, opaqueDepth] = attachments.map((t) => t.createView());
+      const [a, b, d] = attachments.map((t) => t.createView());
+      surfaceView = a;
+      this.background = this.opaqueDepth = integrateGroup = thicknessPass = glaze = null;
       targets = {
         colorAttachments: [{ view: a, loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }],
         depthStencilAttachment: {
@@ -215,27 +267,40 @@ export async function makeLiquidRender(device, module, group, params, particles,
       xGroup = group(x, a, b, { buffer: params });
       yGroup = group(y, b, a, { buffer: params });
       shade = group(draw, { buffer: params }, a);
+    },
+    // The dry bath has no use for a second scene, depth or optical path.
+    // Allocate these once on the first wet frame and keep them until resize.
+    prepareWater() {
+      if (glaze) return;
+      const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+      const [thickness, background, opaqueDepth] = ["r16float", "rgba8unorm", "depth24plus"].map((format) => {
+        const t = device.createTexture({ size: [width, height], format, usage });
+        attachments.push(t);
+        return t.createView();
+      });
       this.background = background;
       this.opaqueDepth = opaqueDepth;
       integrateGroup = group(integrate, { buffer: params }, { buffer: particles }, opaqueDepth);
       thicknessPass = {
         colorAttachments: [{ view: thickness, loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }],
       };
-      glaze = group(overlay, { buffer: params }, a, background, opaqueDepth, thickness);
+      glaze = group(overlay, { buffer: params }, surfaceView, background, opaqueDepth, thickness);
     },
-    reconstruct(enc, water = false) {
+    reconstruct(enc, water = false, filter = true) {
       const raster = enc.beginRenderPass(targets);
-      raster.setPipeline(spheres);
-      raster.setBindGroup(0, g);
-      raster.draw(6, water ? WATER : size - WATER, 0, water ? size - WATER : 0);
+      raster.setPipeline(water ? drops : spheres);
+      raster.setBindGroup(0, water ? dropsGroup : g);
+      if (water) drawDrops(raster);
+      else raster.draw(4, count);
       raster.end();
       if (water) {
         const thickness = enc.beginRenderPass(thicknessPass);
         thickness.setPipeline(integrate);
         thickness.setBindGroup(0, integrateGroup);
-        thickness.draw(6, WATER, 0, size - WATER);
+        drawDrops(thickness);
         thickness.end();
       }
+      if (!filter) return;
       const pass = enc.beginComputePass();
       for (const [pipe, bg] of [
         [x, xGroup],

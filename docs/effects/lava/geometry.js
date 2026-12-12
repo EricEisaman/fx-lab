@@ -223,15 +223,15 @@ export function geometry() {
 
 // 8 B per vertex. Height has 16 bits, followed by temperature, coverage,
 // octant slopes and advected material coordinates. No CPU texture uploads.
-export function packSurface(b, p) {
-  const head = (i) => b.surface(i) + b.film.depth[i];
+export function packSurface(b, p, slot, heads = new Float64Array(N)) {
+  for (let i = 0; i < N; i++) heads[i] = b.surface(i) + b.film.depth[i];
   for (let i = 0; i < N; i++) {
-    const j = i * 8,
+    const j = (slot ? slot[i] : i) * 8,
       l = i % NX ? i - 1 : i,
       r = i % NX < NX - 1 ? i + 1 : i;
-    const h = Math.round(clamp((head(i) + 0.25) * 0.66) * 65535);
-    const x = (head(l) - head(r)) * 10,
-      z = (head(i < NX ? i : i - NX) - head(Math.min(N - 1, i + NX))) * 10;
+    const h = Math.round(clamp((heads[i] + 0.25) * 0.66) * 65535);
+    const x = (heads[l] - heads[r]) * 10,
+      z = (heads[i < NX ? i : i - NX] - heads[Math.min(N - 1, i + NX)]) * 10;
     const inv = 126 / Math.sqrt(1 + x * x + z * z);
     p[j] = h >> 8;
     p[j + 1] = h & 255;

@@ -12,7 +12,8 @@ export function watchGPU(){
   window.hasGLContext=()=>webglContexts>0;
   window.beginGPUFrame=()=>{
     include=true;
-    work={drawCalls:0,computeDispatches:0,bufferUploadBytes:0,textureWrites:0,readbacks:0,submissions:0};
+    work={drawCalls:0,indirectDraws:0,computeDispatches:0,indirectDispatches:0,
+      bufferUploadBytes:0,clearBytes:0,textureWrites:0,readbacks:0,submissions:0};
   };
   window.endGPUFrame=()=>{include=false;return work;};
   function tap(type,key,callback){
@@ -26,8 +27,20 @@ export function watchGPU(){
   tap(GPUDevice,"createBuffer",function(b){device=this;buffers.set(b.label,b);});
   tap(GPUDevice,"createTexture",function(t){textures.set(t.label,t);});
   for(const name of ["draw","drawIndexed","drawIndirect","drawIndexedIndirect"])
-    tap(GPURenderPassEncoder,name,()=>{if(include)work.drawCalls++;});
-  tap(GPUComputePassEncoder,"dispatchWorkgroups",()=>{if(include)work.computeDispatches++;});
+    tap(GPURenderPassEncoder,name,()=>{
+      if(!include)return;
+      work.drawCalls++;
+      if(name.endsWith("Indirect"))work.indirectDraws++;
+    });
+  for(const name of ["dispatchWorkgroups","dispatchWorkgroupsIndirect"])
+    tap(GPUComputePassEncoder,name,()=>{
+      if(!include)return;
+      work.computeDispatches++;
+      if(name.endsWith("Indirect"))work.indirectDispatches++;
+    });
+  tap(GPUCommandEncoder,"clearBuffer",(_,b,offset=0,size)=>{
+    if(include)work.clearBytes+=size??(b.size-offset);
+  });
   tap(GPUQueue,"submit",()=>{if(include)work.submissions++;});
   tap(GPUQueue,"writeBuffer",(_,b,offset,data,start=0,size)=>{
     if(!include)return;

@@ -10,6 +10,10 @@ export const SLOTS = 131072,
 // fractures. Each rigid body adds a surface sample, impulse and torque.
 // The active-node worklist starts past the largest possible readback.
 export const HEADER = 80 + 7 * MAX_SOLIDS;
+// Fixed controls, then three vec4s per solid, then up to six melt sources.
+export const CONTROL_VECTORS = 20,
+  MAX_MELT = 6;
+export const COMMAND_VECTORS = CONTROL_VECTORS + 3 * MAX_SOLIDS + MAX_MELT;
 export const kernel = `
 struct Particle {
  p:vec4f, // position and enthalpy
@@ -17,14 +21,14 @@ struct Particle {
  a:vec4f,b:vec4f,c:vec4f, // affine rows, material coordinates and phase
  local:vec4f, // carrier offset OR bank impact (tangent xz, spread), material tag
 }
-struct Bin {key:atomic<u32>,m:atomic<i32>,x:atomic<i32>,y:atomic<i32>,z:atomic<i32>,heat:atomic<i32>,water:atomic<i32>,head:atomic<u32>}
+struct Bin {key:atomic<u32>,m:atomic<i32>,x:atomic<i32>,y:atomic<i32>,z:atomic<i32>,heat:atomic<i32>,water:atomic<i32>}
 struct Node {
  old:vec4f,vel:vec4f, // old.xyz, temperature, predicted velocity, volume fraction
  near:vec4u,far:vec2u, rhs:f32, water:f32,
  pa:f32,pb:f32,cool:f32,mobility:f32,
 }
 struct Bed {h:f32,lake:f32,hot:atomic<u32>,wet:atomic<u32>}
-@group(0) @binding(0) var<uniform> u:array<vec4f,112>;
+@group(0) @binding(0) var<uniform> u:array<vec4f,${COMMAND_VECTORS}>;
 @group(0) @binding(1) var<storage,read_write> particles:array<Particle>;
 @group(0) @binding(2) var<storage,read_write> bins:array<Bin>;
 @group(0) @binding(3) var<storage,read_write> grid:array<Node>;
@@ -39,6 +43,7 @@ const mask=${SLOTS - 1}u;
 const stepSize=.06603854; // 8 x 36 mL per coarse control volume
 const ring=${WATER}u;
 const worklist=${HEADER}u;
+const solids=${CONTROL_VECTORS}u;
 fn sat(a:f32)->f32{return clamp(a,0.,1.);}
 // Normalised enthalpy includes fusion energy between solidus and
 // liquidus. In this range the same heat flux changes temperature less.
@@ -89,6 +94,8 @@ fn find(k:u32,insert:bool)->u32{
      if(result.exchanged){
        let slot=atomicAdd(&r[0],1u);
        atomicStore(&r[worklist+slot],id);
+       // One writer per occupied group, including the last partial group.
+       if((slot&127u)==0u){atomicMax(&r[16],1u+slot/128u);}
        return id;
      }
      if(result.old_value==k){return id;}
@@ -127,13 +134,13 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
  if(p.v.w<=0.||(p.local.w==1.&&u[3].z<.5)){return;}
  if(p.local.w==0.||p.local.w==3.){
    for(var j=0u;j<2u;j++){
-     let o=u[66u+j];if(o.w<=0.){continue;}
+     let o=u[14u+j];if(o.w<=0.){continue;}
      let d=p.p.xyz-o.xyz;
      if(dot(d,d)>.18){continue;}
-     let old=u[68u+j].xyz;
+     let old=u[16u+j].xyz;
      if(!inside(d,old,o.w)){continue;}
      let delta=u[8u+j].xyz-o.xyz;
-     let omega=cross(old,u[64u+j].xyz);
+     let omega=cross(old,u[12u+j].xyz);
      let drag=cross(omega,d);
      let moved=p.p.xyz+delta+drag*select(.85,.51,p.local.w==3.);
      let kick=limit((delta+drag)/dt,.95);
@@ -146,7 +153,7 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
  atomicStore(&r[energySlot(id.x)],0u);
  let cell=vec3i(floor(p.p.xyz/.046));
  let bucket=hash(key(cell,false));
- let link=atomicExchange(&bins[bucket].head,id.x+1u);
+ let link=atomicExchange(&r[headSlot(bucket)],id.x+1u);
  let radius=select(.0186,clamp(.00625*pow(p.v.w,.33333),.002,.018),p.local.w==3.);
  neighbours[id.x]=Neighbour(p.p.xyz,link,p.p.w,p.v.w,p.local.w,radius,p.v.xyz,p.c.w);
  scatterLevel(p,false);
@@ -176,7 +183,6 @@ fn predict(@builtin(global_invocation_id) id:vec3u){
  grid[i].water=w;
  grid[i].cool=0.;
  grid[i].mobility=2.6/mix(2.6,1.,w);
- grid[i].pa=0.;grid[i].pb=0.;
  grid[i].near=vec4u(find(k-1u,false),find(k+1u,false),find(k-512u,false),find(k+512u,false));
  grid[i].far=vec2u(find(k-262144u,false),find(k+262144u,false));
 }
@@ -189,20 +195,26 @@ fn divergence(@builtin(global_invocation_id) id:vec3u){
  if(id.x>=atomicLoad(&r[0])){return;}
  let i=atomicLoad(&r[worklist+id.x]);
  let v=grid[i].vel;
- var div=0.;
+ var div=0.;var diagonal=0.;
  for(var j=0u;j<6u;j++){
-   let other=grid[neighbour(i,j)].vel;
+   let n=neighbour(i,j);
+   let other=grid[n].vel;
+   diagonal+=faceMobility(i,n);
    div+=select(-.5,.5,(j&1u)>0u)*(other[j/2u]-v[j/2u])*sat(other.w*5.);
  }
  // Volume error term stops pressure drift in the free boundary cells.
  let fine=(atomicLoad(&bins[i].key)>>27u)>0u;
  let correction=spacing(fine)/dt*clamp(v.w-.91,0.,1.8)*select(1.96,.72,fine);
  grid[i].rhs=correction-div;
+ // The first Jacobi iteration starts from zero pressure everywhere.
+ // Its neighbour sum vanishes. Reuse the divergence stencil and diagonal.
+ grid[i].pb=clamp((correction-div)/diagonal,0.,4.);
  atomicAdd(&r[22],u32(abs(div)*1000.));
 }
 // Harmonic mean of the inverse densities shares one pressure flux
 // across each liquid interface. Outside the free boundary pressure is zero.
 fn faceMobility(i:u32,n:u32)->f32{
+ if(u[19].x==0.){return 1.;}
  let a=grid[i].mobility;
  let b=grid[n].mobility;
  return select(a,2.*a*b/(a+b),b>0.);
@@ -308,11 +320,11 @@ fn prepare(@builtin(global_invocation_id) id:vec3u){
  }
  // A finite free list. Slots are never recycled while holding liquid.
  if(i>=ring){return;}
+ let count=u32(u[7].w);
+ let ice=u32(u[19].w);
+ if(count+ice==0u){return;}
  let slot=number()+(i+tick()*131u)%ring;
  if(particles[slot].v.w>0.){return;}
- let count=u32(u[7].w);
- let ice=u32(u[13].w);
- if(count+ice==0u){return;}
  let k=atomicAdd(&r[29],1u);
  if(k>=count+ice){return;}
  let melt=k>=count;
@@ -321,8 +333,8 @@ fn prepare(@builtin(global_invocation_id) id:vec3u){
  var inlet=u[6];
  if(melt){
    j-=count;
-   for(var a=0u;a<6u;a++){
-      inlet=u[58u+a];
+   for(var a=0u;a<${MAX_MELT}u;a++){
+      inlet=u[solids+solidCount()*3u+a];
       n=max(1u,u32(ceil(inlet.w/6000.)));
       if(j<n){break;}
       j-=n;
@@ -371,7 +383,7 @@ fn inside(d:vec3f,ax:vec3f,r:f32)->bool{
 fn wall(j:u32,x:vec3f)->f32{
  let o=u[8u+j];
  let d=x-o.xyz;
- let h=dot(d,u[64u+j].xyz);
+ let h=dot(d,u[12u+j].xyz);
  let t=vec3f(sqrt(max(0.,dot(d,d)-h*h)),h,0.);
  if(o.w<.18){
    return max(cylinder(t+vec3f(0.,.17,0.),o.w,.17),-cylinder(t+vec3f(0.,.13,0.),o.w-.012,.191));
@@ -398,7 +410,7 @@ fn separate(idx:u32)->vec4f{
  var correction=vec3f(0.);var conduction=0.;
  for(var j=0;j<27;j++){
    let c=cell+vec3i(j%3,(j/3)%3,j/9)-vec3i(1);
-   var p=atomicLoad(&bins[hash(key(c,false))].head);
+   var p=atomicLoad(&r[headSlot(hash(key(c,false)))]);
    for(var k=0;k<64&&p!=0u;k++){
      let id=p-1u;
      let other=neighbours[id];
@@ -428,7 +440,7 @@ fn interfaceY(x:vec3f,v:vec3f,radius:f32)->vec4f{
  var top=-1.;
  for(var j=0;j<27;j++){
    let c=cell+vec3i(j%3,(j/3)%3,j/9)-vec3i(1);
-   var p=atomicLoad(&bins[hash(key(c,false))].head);
+   var p=atomicLoad(&r[headSlot(hash(key(c,false)))]);
    for(var k=0;k<64&&p!=0u;k++){
      let o=neighbours[p-1u];p=o.next;
      if(o.tag==3.||o.tag==1.||o.x.y>x.y+.01){continue;}
@@ -446,7 +458,7 @@ fn vesselAt(x:vec3f)->u32{
  for(var j=0u;j<2u;j++){
    let o=u[8u+j];
    let d=x-o.xyz;
-   if(o.w>.01&&inside(d,u[64u+j].xyz,o.w)){return j;}
+   if(o.w>.01&&inside(d,u[12u+j].xyz,o.w)){return j;}
  }
  return 2u;
 }
@@ -455,6 +467,9 @@ fn vesselAt(x:vec3f)->u32{
 // and lava-side budgets use the same fixed-point latent energy unit.
 fn energySlot(i:u32)->u32{return worklist+mask+1u+i;}
 fn steamSlot(i:u32)->u32{return energySlot(number()+ring+i);}
+// The contact hash and the projection grid have different occupancy.
+fn waterSlot(i:u32)->u32{return steamSlot(7857u)+i;}
+fn headSlot(i:u32)->u32{return waterSlot(ring)+i;}
 fn pressure(i:u32)->f32{return f32(atomicLoad(&bed[i].wet)>>16u)/1800.;}
 fn steamPush(pos:vec3f)->vec3f{
  let i=column(pos);
@@ -475,7 +490,7 @@ fn exchange(@builtin(global_invocation_id) id:vec3u){
  let receiver=vesselAt(a.x);
  for(var j=0;j<27;j++){
    let c=cell+vec3i(j%3,(j/3)%3,j/9)-vec3i(1);
-   var p=atomicLoad(&bins[hash(key(c,false))].head);
+   var p=atomicLoad(&r[headSlot(hash(key(c,false)))]);
    for(var k=0;k<64&&p!=0u;k++){
      let b=p-1u;
      let other=neighbours[b];
@@ -581,12 +596,12 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
      T+=(heat-T)*(.0016+.021*smoothstep(.02,.19,-x.y));
      v+=vec3f(sin(x.z*5.+t),.23*cos(3.*x.x+t),-cos(x.x*5.-t))*.006;
      // A submerged intake recirculates existing grains to the open sluice.
-     if(x.y<-.148&&T>.52&&distance(x.xz,vec2f(-.55,-.68))<.39&&u[76].x>0.){
+     if(x.y<-.148&&T>.52&&distance(x.xz,vec2f(-.55,-.68))<.39&&u[18].x>0.){
        let rank=atomicAdd(&r[30],1u);
-       if(rank<u32(round(u[76].x*6.))){
+       if(rank<u32(round(u[18].x*6.))){
          let jitter=rnd(seed);
          let pos=vec3f(-.55+(f32(rank)-2.5)*.032,.418+.028*jitter,-1.24+.022*rnd(seed+5u));
-         p.p=vec4f(pos,T);p.v=vec4f(u[76].w*1.6+(jitter-.5)*.14,-.24,.82,p.v.w);
+         p.p=vec4f(pos,T);p.v=vec4f(u[18].w*1.6+(jitter-.5)*.14,-.24,.82,p.v.w);
          p.local=vec4f(0.,0.,0.,4.);p.c.w=1.;
          atomicAdd(&r[32],1u);return p;
        }
@@ -639,9 +654,9 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
    if(tag>=10.){
      var bound=false;
      for(var j=0u;j<solidCount();j++){
-       let o=u[14u+j*2u];
-       if(u[15u+j*2u].w==tag&&T<.61){
-         x=o.xyz+spin(u[80u+j],p.local.xyz);v=vec3f(0.);bound=true;
+       let o=u[solids+j*3u];
+       if(u[solids+j*3u+1u].w==tag&&T<.61){
+         x=o.xyz+spin(u[solids+j*3u+2u],p.local.xyz);v=vec3f(0.);bound=true;
          if(lake&&x.y<.13){T+=.007;}
          atomicOr(&r[50],1u<<j);
          atomicAdd(&r[24],1u);break;
@@ -664,11 +679,11 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
    let spill=u[3].w>0.&&h>-.025&&mouth<-.049 && T>.25;
    var rank=999u;
    if(spill){rank=atomicAdd(&r[27],1u);}
-   if(u[76].y>.5&&u[3].w>0.&&h>0.&&T>.25){
+   if(u[18].y>.5&&u[3].w>0.&&h>0.&&T>.25){
        tag=2.;p.c.w=1.;
        x=hand+d;
        v+=limit(u[2].xyz,.8)+ax*.08;
-   }else if(u[76].y<.5&&rank<min(u32(u[3].w),max(atomicLoad(&r[37]),u32(u[11].w))-u32(u[11].w))){
+   }else if(u[18].y<.5&&rank<min(u32(u[3].w),max(atomicLoad(&r[37]),u32(u[11].w))-u32(u[11].w))){
       tag=2.;p.c.w=1.;
       let side=vec3f(-right.z,0.,right.x);
       let tangent=right*cos(u[1].w)+vec3f(0.,sin(u[1].w),0.);
@@ -712,8 +727,8 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
      }
      if(tool()==2u&&dist<.47&&x.y>-.012){v+=right*(.47-dist)*.34;}
      for(var j=0u;j<solidCount();j++){
-       let o=u[14u+j*2u];let motion=u[15u+j*2u];
-       let q=u[80u+j];
+       let o=u[solids+j*3u];let motion=u[solids+j*3u+1u];
+       let q=u[solids+j*3u+2u];
        let d=spin(vec4f(-q.xyz,q.w),x-o.xyz);
        if(dot(d,d)>.27){continue;}
        let kind=select(motion.w,select(4.,3.,o.w<0.),motion.w>=10.);
@@ -872,7 +887,11 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
        }
        if(remaining<20u){atomicAdd(&r[43],remaining);p.v.w=0.;return p;}
        p.v.w=f32(remaining)*.001;
-       atomicAdd(&r[12],1u);atomicAdd(&r[13],remaining);
+       // Reuse the exact inventory counter as the indirect instance count.
+       // Only survivors of evaporation, merging and drainage enter the list.
+       let live=atomicAdd(&r[12],1u);
+       atomicStore(&r[waterSlot(live)],idx);
+       atomicAdd(&r[13],remaining);
        if(vessel<2u){atomicAdd(&r[10u+vessel],remaining);}
        else if(x.y>max(.04,floorY(x))+.06&&v.y<-.29){atomicAdd(&r[14],remaining);}
        if(x.y<=max(.04,floorY(x))+.024){atomicOr(&bed[column(x)].wet,255u);}
@@ -927,7 +946,7 @@ fn mergeDrops(idx:u32,src:Particle)->Particle{
   let a=neighbours[idx];
   if(!eligible(a)||atomicLoad(&r[energySlot(idx)])>0u){return p;}
   let cell=vec3i(floor(a.x/.046));
-  var link=atomicLoad(&bins[hash(key(cell,false))].head);
+  var link=atomicLoad(&r[headSlot(hash(key(cell,false)))]);
   var first=0u;
   for(var k=0;k<64&&link!=0u;k++){
     let id=link-1u;
@@ -968,20 +987,33 @@ fn gather(@builtin(global_invocation_id) id:vec3u){
  }else{particles[id.x]=flipParticle(id.x,p);}
 }
 @compute @workgroup_size(128)
-fn finish(@builtin(global_invocation_id) id:vec3u){
+fn finish(@builtin(global_invocation_id) id:vec3u,@builtin(num_workgroups) groups:vec3u){
  let i=id.x;
+ // Gather is finished. Each unique insertion has one worklist entry.
+ // Retire only these bins, including the tail of a crowded projection.
+ let used=atomicLoad(&r[0]);
+ for(var j=i;j<used;j+=groups.x*128u){
+   let b=atomicLoad(&r[worklist+j]);
+   atomicStore(&bins[b].key,0u);
+   atomicStore(&bins[b].m,0);
+   atomicStore(&bins[b].x,0);
+   atomicStore(&bins[b].y,0);
+   atomicStore(&bins[b].z,0);
+   atomicStore(&bins[b].heat,0);
+   atomicStore(&bins[b].water,0);
+ }
  if(i==0u){
    atomicStore(&r[37],atomicLoad(&r[2]));
    atomicMax(&r[39],atomicLoad(&r[0]));
    atomicStore(&r[40],tick());atomicAdd(&r[44],atomicLoad(&r[1]));
-   let requested=u32(u[7].w)+u32(u[13].w);
+   let requested=u32(u[7].w)+u32(u[19].w);
    let available=atomicLoad(&r[29]);
    if(requested>available){atomicAdd(&r[38],requested-available);}
  }
  if(i<solidCount()){
     // Probe the local free surface outside the displaced footprint. Keep
     // isolated spray and carried grains out of the buoyancy measurement.
-    let o=u[14u+2u*i];
+    let o=u[solids+3u*i];
     var height=0.;var heat=0.;var weight=0.;
     for(var k=0u;k<12u;k++){
       let angle=f32(k)*.5235988;

@@ -1,7 +1,24 @@
 import { vertex, fragment, post, screenVS } from "./shaders.js";
-import { N } from "./bath.js";
+import { N, NX, wx, wz, cavity } from "./bath.js";
+import { packSurface } from "./geometry.js";
 
-export function makeGL(gl, shapes) {
+// Keep the lake, its changing boundary normals and the mould in one
+// contiguous prefix. A remote spill still dirties its real vertex.
+export function streamGrid(mesh, wet) {
+  const slot = new Uint16Array(N),
+    vertices = new Float32Array(mesh.vertices.length);
+  let first = 0,
+    last = N;
+  for (let i = 0; i < N; i++) {
+    const moves =
+      wet[i] || wet[i - 1] || wet[i + 1] || wet[i - NX] || wet[i + NX] || cavity(wx(i), wz(i)) < 0.08;
+    slot[i] = moves ? first++ : --last;
+    vertices.set(mesh.vertices.subarray(i * 6, i * 6 + 6), slot[i] * 6);
+  }
+  return { slot, vertices, indices: mesh.indices.map((i) => slot[i]), poolSize: first };
+}
+
+export function makeGL(gl, shapes, bath) {
   const array = gl.ARRAY_BUFFER;
   const buf = (target, data, usage = gl.STATIC_DRAW) => {
     const b = gl.createBuffer();
@@ -29,14 +46,19 @@ export function makeGL(gl, shapes) {
   const main = program(vertex(false), fragment(false)),
     screen = program(screenVS, post(false));
   const table = {},
+    grid = streamGrid(shapes.grid, bath.wet),
+    packed = new Uint8Array(N * 8),
+    heads = new Float64Array(N),
     field = buf(array, N * 8, gl.DYNAMIC_DRAW),
+    surface = { buffer: field, cache: new Uint32Array(N * 2), split: grid.poolSize * 2 },
     params = buf(gl.UNIFORM_BUFFER, 192, gl.DYNAMIC_DRAW);
   function attr(i, n, stride, offset, unit = false) {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i, n, unit ? gl.UNSIGNED_BYTE : gl.FLOAT, unit, stride, offset);
     if (i >= 4) gl.vertexAttribDivisor(i, 1);
   }
-  for (const [name, s] of Object.entries(shapes)) {
+  for (const [name, mesh] of Object.entries(shapes)) {
+    const s = name === "grid" ? grid : mesh;
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     buf(array, s.vertices);
@@ -50,7 +72,7 @@ export function makeGL(gl, shapes) {
     buf(gl.ELEMENT_ARRAY_BUFFER, s.indices);
     const a = buf(array, 65536, gl.DYNAMIC_DRAW);
     for (let i = 0; i < 4; i++) attr(i + 4, 4, 64, i * 16);
-    table[name] = { vao, a, count: s.indices.length };
+    table[name] = { vao, buffer: a, count: s.indices.length };
   }
   gl.bindVertexArray(null);
   const target = gl.createFramebuffer();
@@ -81,7 +103,38 @@ export function makeGL(gl, shapes) {
       throw Error("Lava framebuffer");
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
-  function draw(uniforms, packed, batches) {
+  // Compare raw words so packed bytes and float instance transforms use
+  // the same path. Split the grid only when a distant change would
+  // otherwise resend at least 4 KiB of untouched shore.
+  function upload(target, data, words) {
+    const src = new Uint32Array(data.buffer, data.byteOffset, words);
+    if (!target.cache || target.cache.length < words) {
+      const cache = new Uint32Array(2 ** Math.ceil(Math.log2(words)));
+      if (target.cache) cache.set(target.cache);
+      target.cache = cache;
+    }
+    const cache = target.cache;
+    let lo = 0,
+      hi = words;
+    while (lo < hi && src[lo] === cache[lo]) lo++;
+    if (lo === hi) return 0;
+    while (hi > lo && src[hi - 1] === cache[hi - 1]) hi--;
+    gl.bindBuffer(array, target.buffer);
+    function send(a, b) {
+      gl.bufferSubData(array, a * 4, src, a, b - a);
+      cache.set(src.subarray(a, b), a);
+      return (b - a) * 4;
+    }
+    const split = target.split;
+    if (lo < split && hi > split + 1024) {
+      let next = split;
+      while (next < hi && src[next] === cache[next]) next++;
+      if (next - split >= 1024) return send(lo, split) + send(next, hi);
+    }
+    return send(lo, hi);
+  }
+  function draw(uniforms, dirty, batches) {
+    let bytes = uniforms.byteLength;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, width, height);
     gl.disable(gl.SCISSOR_TEST);
@@ -96,13 +149,13 @@ export function makeGL(gl, shapes) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, params);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
-    if (packed) {
-      gl.bindBuffer(array, field);
-      gl.bufferSubData(array, 0, packed);
+    if (dirty) {
+      packSurface(bath, packed, grid.slot, heads);
+      bytes += upload(surface, packed, N * 2);
     }
     gl.useProgram(main);
     for (const b of batches) {
-      const { vao, a, count } = table[b.name];
+      const { vao, count } = table[b.name];
       if (b.name === "puff" || b.name === "glass") {
         gl.depthMask(false);
         gl.enable(gl.BLEND);
@@ -110,8 +163,7 @@ export function makeGL(gl, shapes) {
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       }
       gl.bindVertexArray(vao);
-      gl.bindBuffer(array, a);
-      gl.bufferSubData(array, 0, b.data, 0, b.count * 16);
+      bytes += upload(table[b.name], b.data, b.count * 16);
       gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, b.count);
     }
     gl.disable(gl.BLEND);
@@ -133,6 +185,7 @@ export function makeGL(gl, shapes) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, null);
+    return { bytes };
   }
   return { backend: "webgl2", canvas: gl.canvas, draw, resize };
 }

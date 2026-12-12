@@ -148,12 +148,13 @@ try {
     source: `(
     function(){
       let measurements;
-      window.glStart=()=>measurements={drawCalls:0,textureWrites:0,readbacks:0,bufferUploadBytes:0};
+      window.glStart=()=>measurements={drawCalls:0,textureWrites:0,readbacks:0,bufferUploadBytes:0,bufferUploads:0};
       window.glEnd=()=>{const v=measurements;measurements=null;return v};
       const proto=WebGL2RenderingContext.prototype;
       for(const [name,key] of Object.entries({drawElementsInstanced:"drawCalls",drawArrays:"drawCalls",texSubImage2D:"textureWrites",texImage2D:"textureWrites",readPixels:"readbacks",bufferSubData:"bufferUploadBytes"})){
         const original=proto[name];
         proto[name]=function(...args){
+          if(measurements&&name==='bufferSubData')measurements.bufferUploads++;
           if(measurements)measurements[key]+=name==="bufferSubData"?(args[4]?args[4]*args[2].BYTES_PER_ELEMENT:args[2].byteLength):1;
           return original.apply(this,args);
         }
@@ -161,6 +162,7 @@ try {
     })()`,
   });
   const { watchGPU } = await import("./volcano-webgpu.mjs");
+  const { SLOTS, WATER, ITERATIONS } = await import("../docs/effects/lava/flip.js");
   await call("Page.addScriptToEvaluateOnNewDocument", {
     source:
       "(" +
@@ -168,7 +170,8 @@ try {
         .toString()
         .replace(
           "window.inspectGPU=",
-          "window.readGrains=()=>copy('lava-particles');window.readBed=()=>copy('lava-floor');window.inspectGPU=",
+          "window.readGrains=()=>copy('lava-particles');window.readBed=()=>copy('lava-floor');" +
+            "window.readArgs=()=>copy('lava-indirect');window.readCounters=()=>copy('lava-counters');window.inspectGPU=",
         ) +
       ")()",
   });
@@ -197,12 +200,14 @@ try {
   async function checkGrains() {
     const sample = await evaluate(`(async()=>{
       const f=new Float32Array(await readGrains()), stats=l.getState().fluid
-      const result={lava:0,liquid:0,held:0,lifted:0,deep:0,hot:0,cold:0,bottomWater:0,bottomCrust:0,stats}
+      const args=new Uint32Array(await readArgs())
+      const result={lava:0,liquid:0,held:0,lifted:0,deep:0,hot:0,cold:0,bottomWater:0,bottomCrust:0,stats,args:Array.from(args)}
+      const active=new Set()
       if(!f.every(Number.isFinite))throw Error("Nonfinite particle")
       for(let i=0;i<f.length;i+=24){
         if(!f[i+7])continue
         const tag=f[i+23],y=f[i+1]
-        if(tag===3){if(y<-.2)result.bottomWater++;result.liquid+=Math.round(f[i+7]*1000);continue}
+        if(tag===3){active.add(i/24);if(y<-.2)result.bottomWater++;result.liquid+=Math.round(f[i+7]*1000);continue}
         result.lava+=f[i+7]
         if(tag===1)result.held++
         if(tag>=10)result.lifted++
@@ -210,9 +215,22 @@ try {
         if(y>-.10&&f[i+3]<.46)result.cold++
         if(y<-.20&&f[i+3]<.46)result.bottomCrust++
       }
+      if(active.size!==stats.waterParticles)throw Error("Incorrect water inventory")
+      if(active.size){
+        const report=new Uint32Array(await readCounters())
+        const start=report.length-${SLOTS}-${WATER}
+        for(const id of report.subarray(start,start+args[4])){
+          if(!active.delete(id))throw Error("Duplicate or inactive water instance")
+        }
+        if(active.size)throw Error("Missing water instances")
+      }
       return result
     })()`);
     const { stats } = sample;
+    const groups = Math.ceil(stats.nodes / 128);
+    assert.equal(stats.projectionGroups, groups);
+    assert.deepEqual(sample.args.slice(0, 3), [groups, 1, 1]);
+    if (stats.waterParticles) assert.deepEqual(sample.args.slice(3), [4, stats.waterParticles, 0, 0]);
     assert.equal(sample.lava, 37364 * 36);
     assert.equal(stats.balance.error, 0);
     assert.equal(stats.exchange.error, 0);
@@ -238,9 +256,18 @@ try {
     if (ready.backend === "webgpu") {
       assert.ok(counters.drawCalls <= 24 && counters.computeDispatches <= 40);
       assert.equal(counters.computeDispatches, stats.computeDispatches);
+      assert.equal(counters.indirectDispatches, (ITERATIONS + 2) * stats.simulationSteps);
+      if (name === "bank-spill" || name === "water" || name === "pour") {
+        assert.ok(counters.clearBytes <= SLOTS * 4 + 1024, "no full projection grid clear");
+        assert.ok(counters.bufferUploadBytes <= 2048, "compact command packet");
+      }
       assert.equal(counters.readbacks, stats.readbacks);
       assert.ok(counters.readbacks <= 1 && stats.readbackBytes <= (320 + 22 * 28) * counters.readbacks);
       const state = await evaluate("l.getState().fluid");
+      if (state.waterParticles) {
+        assert.equal(counters.indirectDraws, 2);
+        assert.equal(stats.waterSampleTick, state.tick);
+      }
       assert.equal(state.faults + state.rejectedDrops, 0);
       assert.equal(state.balance.error, 0);
       assert.equal(state.water.error, 0);
@@ -250,9 +277,19 @@ try {
     }
     if (ready.backend === "webgpu")
       assert.ok(counters.bufferUploadBytes <= 8192, name + " bytes " + counters.bufferUploadBytes);
-    if (!gpu) assert.equal(counters.readbacks, 0);
+    if (!gpu) {
+      assert.equal(counters.readbacks, 0);
+      if (name === "water" || name === "pour") {
+        assert.ok(counters.bufferUploadBytes < 32768);
+        assert.ok(counters.bufferUploads <= counters.drawCalls + 1);
+        console.log("WebGL2", name, counters);
+      }
+    }
     assert.equal(counters.textureWrites, 0);
-    if (name === "water" || name === "bank-spill") console.log(name, counters);
+    if (gpu && (name === "water" || name === "bank-spill")) {
+      const { nodes, projectionGroups, waterParticles } = await evaluate("l.getState().fluid");
+      console.log(name, counters, { nodes, projectionGroups, waterParticles, triangles: stats.triangles });
+    }
     records.push([name, counters.bufferUploadBytes]);
 
     await evaluate("d.step(0)");
@@ -286,7 +323,9 @@ try {
   assert.equal(measured.readbacks, gpu ? 1 : 0);
   assert.equal(measured.textureWrites, 0);
   if (ready.backend === "webgpu") {
-    assert.equal(measured.computeDispatches, 24);
+    assert.equal(measured.computeDispatches, 23);
+    assert.equal(measured.indirectDraws, 0);
+    assert.equal(measured.indirectDispatches, 10);
     await checkGrains();
     assert.equal(measured.computeDispatches, reported.computeDispatches);
     assert.ok(measured.bufferUploadBytes <= 8192);
@@ -307,6 +346,7 @@ try {
   assert.ok(!early.mould.ready && early.mould.solid > 0 && early.mould.solid < early.mould.volume * 0.9);
   assert.ok(early.water.flight > 0 && early.water.evaporated > 0 && Math.abs(early.water.error) < 1e-8);
   if (gpu) {
+    await checkGrains();
     await evaluate(
       "(async()=>{for(let j=0;j<12;j++){d.pointerMove(.434, .1*Math.sin(j*1.35));await run(26)}})()",
     );

@@ -4,6 +4,7 @@ import { createModel, tools } from "../docs/effects/lava/model.js";
 import { createBath, key, mould, N, DX } from "../docs/effects/lava/bath.js";
 import { LIMIT, UNIT } from "../docs/effects/lava/particles.js";
 import { geometry, instances, packSurface } from "../docs/effects/lava/geometry.js";
+import { streamGrid } from "../docs/effects/lava/webgl.js";
 import { EFFECTS } from "../docs/src/catalog.js";
 const advance = (s, n) => {
   for (let i = 0; i < n; i++) s.step();
@@ -135,6 +136,32 @@ test("disturbance, cooling, pickup, splash, bellows and cancellation", () => {
   assert.equal(s.stones.length, 0);
   assert.equal(s.held, false);
 });
+test("WebGL streaming preserves grid topology and every packed byte, including distant spills", () => {
+  const { grid } = geometry(),
+    b = createBath();
+  const { slot, vertices, indices, poolSize } = streamGrid(grid, b.wet);
+  assert.equal(new Set(slot).size, N);
+  assert.ok(poolSize < N / 2 && b.water.every((i) => slot[i] < poolSize));
+  assert.deepEqual(
+    indices,
+    grid.indices.map((i) => slot[i]),
+  );
+  const far = key(2.2, -1.7);
+  assert.ok(slot[far] >= poolSize);
+  b.melt[far] = 0.024;
+  b.T[far] = 0.82;
+  b.film.depth[far + 1] = 0.003;
+  const linear = new Uint8Array(N * 8),
+    reordered = new Uint8Array(N * 8);
+  packSurface(b, linear);
+  packSurface(b, reordered, slot);
+  for (let i = 0; i < N; i++) {
+    const j = slot[i];
+    for (let k = 0; k < 6; k++) assert.equal(vertices[j * 6 + k], grid.vertices[i * 6 + k]);
+    for (let k = 0; k < 8; k++) assert.equal(reordered[j * 8 + k], linear[i * 8 + k]);
+  }
+});
+
 test("mesh, particle pool and packed dynamic fields stay bounded under repeated input", () => {
   const meshes = geometry(),
     batch = instances(meshes),

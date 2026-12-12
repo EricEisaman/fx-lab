@@ -96,6 +96,11 @@ crust can still have liquid underneath it.
   particles also sample a 3.3 cm grid. Each projection uses eight Jacobi
   iterations. The scatter weights momentum by density (2.6 to 1). The
   pressure solver uses the harmonic mean of inverse density at shared faces.
+  Scatter records the number of occupied groups of 128 nodes. The GPU uses
+  this count for ten indirect dispatches per step. The first Jacobi iteration
+  starts at zero pressure and shares the divergence stencil. After gather,
+  the solver clears the seven words of each occupied bin and resets the
+  independent contact hash on the next step.
   Coarse melt volume supplies buoyancy and drag where the fine grid only
   contains water. A temperature-dependent blend of FLIP and PIC updates the
   particles, with local viscosity, short-range cohesion and separation.
@@ -129,7 +134,10 @@ crust can still have liquid underneath it.
 - `liquid-render.js` builds depth from velocity-stretched particle splats,
   applies separable bilateral filtering and reconstructs normals. A second
   surface pass refracts the opaque scene. A depth-clipped additive pass
-  estimates water thickness for absorption. Refraction uses screen-space
+  estimates water thickness for absorption. Both water draws use the same
+  compact list of surviving drops and an indirect count from the GPU. Each
+  splat uses a four-vertex triangle strip. The extra three render targets
+  are allocated on the first wet frame at each size. Refraction uses screen-space
   samples and cannot reconstruct objects off screen.
   On the bank and mould rim, free lava stores impact direction and spread
   in the slots used for rigid offsets during pickup. The renderer intersects
@@ -139,12 +147,18 @@ crust can still have liquid underneath it.
   `volume.js` advects smoke, steam and diffuse light through a 48 × 20 × 40
   volume. Depth limits scattering. Bloom uses six compute reductions.
 - Particle data, pressure and reconstructed surfaces stay on the GPU.
-  The command packet is 1,792 bytes per step. The ordinary animation loop
+  A step uploads 320 bytes of controls plus 48 bytes per rigid object and
+  16 per active ice source (1,472 bytes at capacity). Batches align the
+  start of each subsequent step to the device's uniform offset alignment.
+  The ordinary animation loop
   asynchronously samples 320 bytes plus 28 bytes per rigid object at most
   once every six steps. It skips new reads while one is pending. The
   director also requests a sample at rendered checkpoints. The report
-  includes `fluid.nodes`, `peakNodes`, `faults`, `rejectedDrops`, `mergedDrops`,
+  includes `fluid.nodes`, `projectionGroups`, `peakNodes`, `faults`, `rejectedDrops`, `mergedDrops`,
   `balance`, `recirculated`, `exchange`, `cracks` and `water` under `FXLAB.lava.getState().fluid`.
+  In live mode the water triangle count in `getPerfStats()` uses the latest
+  asynchronous sample, identified by `waterSampleTick`. The director awaits
+  that sample at rendered checkpoints.
   Volumes are in cubic metres. The UI load retains the original scale
   of 0–124. Atomic order can change individual droplet paths.
 
@@ -189,8 +203,11 @@ crust can still have liquid underneath it.
 - `field.js` is the retired WebGPU height-field codec, preserved for
   regression comparisons. Neither current renderer loads it.
 - WebGL2 shares the interaction model, materials and depth-based reflections.
-  It uploads the full packed surface and uses local smoke volumes on
-  billboards. The WebGPU volume and upload budget apply only to WebGPU.
+  It groups lake, boundary and mould vertices together and compares packed
+  words with the last upload. Distant changes can use a second span to skip
+  at least 4 KiB of unchanged shore. Instance buffers only upload their
+  changed range. Smoke uses billboards. The WebGPU volume and upload budget
+  apply only to WebGPU.
   Force a renderer with the buttons or `?renderer=webgl2` and
   `?renderer=webgpu`. A manual switch reloads the scene. The app falls
   back to WebGL2 if WebGPU is unavailable or the device is lost.
@@ -232,6 +249,11 @@ more steps. The test separately reads the raw GPU particles outside these
 frames to check the inventory, the hot interior and lifted material. It
 also exercises ice melt, the finite jug, a sustained pour on the bank,
 glass transfer, dipping, recirculation, carving and pressure feedback.
+The test reads indirect arguments outside the measured frame and matches
+the draw list against all surviving water slots. The single-step pour,
+water and spill checkpoints enforce a 2 KiB WebGPU upload limit and check
+the explicit GPU buffer clears. The WebGL2 pour and water checkpoints stay
+below 32 KiB. These limits measure API traffic.
 The depth distribution of cold grains and water guards against a jet
 punching through the pool and cooling the bottom first.
 The experiment script compares the two V3 local solvers.
