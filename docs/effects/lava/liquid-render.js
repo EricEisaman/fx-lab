@@ -6,7 +6,17 @@ const splat = `
 struct Particle {p:vec4f,v:vec4f,a:vec4f,b:vec4f,c:vec4f,local:vec4f}
 @group(0) @binding(0) var<uniform> u:array<vec4f,12>;
 @group(0) @binding(1) var<storage,read> particles:array<Particle>;
-struct V {@builtin(position) clip:vec4f,@location(0) disc:vec2f,@location(1) z:vec2f,@location(2) state:vec3f}
+struct V {
+ @builtin(position) clip:vec4f,
+ @location(0) disc:vec2f,@location(1) z:vec2f,@location(2) state:vec3f,
+ @location(3) @interpolate(flat) center:vec3f,
+ @location(4) @interpolate(flat) mark:vec4f
+}
+fn salt(i:u32)->f32{
+ var n=i*747796405u+2891336453u;
+ n=(n^(n>>16u))*2246822519u;
+ return f32(n>>8u)/16777216.;
+}
 @vertex fn vertex(@builtin(vertex_index) n:u32,@builtin(instance_index) index:u32)->V{
  let p=particles[index];
  let q=p.p.xyz-u[0].xyz;
@@ -20,12 +30,18 @@ struct V {@builtin(position) clip:vec4f,@location(0) disc:vec2f,@location(1) z:v
  let r=select(.027,.0091*pow(max(p.v.w,.01),.33333),water)*select(1.,.33,small);
  let axis=normalize(v+vec2f(.00001,.00001));
  let stretch=clamp(length(v)*.005,0.,.019)*select(1.,0.,small);
- let delta=axis*side.x*(r+stretch)+vec2f(-axis.y,axis.x)*side.y*r;
+ var delta=axis*side.x*(r+stretch)+vec2f(-axis.y,axis.x)*side.y*r;
+ var mark=vec4f(0.);
+ if(!small&&(p.local.w==0.||p.local.w==5.)&&p.local.z>0.){
+   mark=vec4f(p.local.xyz,salt(index));
+   // Conservative screen bounds. The actual outline is evaluated in 3D.
+   delta=side*.084*(1.+length(co)/max(z,.1));
+ }
  var clip=vec4f((co+delta)*t,z*1.003-.033,z);
  // View the actual hot interior by clipping the front half of the fluid.
  let cut=u[5].z>.5&&p.p.z>.02&&p.local.w!=1.;
  if(p.v.w<=0.||z<=.05||cut||(p.local.w==1.&&u[6].w==0.)){clip=vec4f(-2.,-2.,-1.,1.);}
- return V(clip,side,vec2f(z,r),vec3f(select(p.p.w,-1.-p.p.w,water),p.a.w,select(p.b.w,2.+p.c.w,(p.local.w==0.||p.local.w==5.||p.local.w>=10.)&&p.c.w>.19)));
+ return V(clip,side,vec2f(z,r),vec3f(select(p.p.w,-1.-p.p.w,water),p.a.w,select(p.b.w,2.+p.c.w,(p.local.w==0.||p.local.w==5.||p.local.w>=10.)&&p.c.w>.19)),q,mark);
 }
 @group(0) @binding(2) var opaqueZ:texture_depth_2d;
 @fragment fn integrate(v:V)->@location(0) f32{
@@ -37,7 +53,42 @@ struct V {@builtin(position) clip:vec4f,@location(0) disc:vec2f,@location(1) z:v
  return max(0.,min(2.*h,far-v.z.x+h))*.32;
 }
 struct Output {@builtin(frag_depth) depth:f32,@location(0) value:vec4f}
+// Intersect the view ray with an oblate drop in its impact frame.
+// The lower half sinks into the substrate. The footprint is fixed in
+// world space, including its asymmetric lobes, when the camera orbits.
+fn deposit(v:V)->Output{
+ let f=min(1.,v.mark.z);
+ let pooled=max(0.,v.mark.z-1.);
+ let seed=v.mark.w;
+ let tilt=length(v.mark.xy);
+ let along=normalize(v.mark.xy+vec2f(.00001,0.));
+ let basis=mat3x3f(vec3f(along.x,0.,-along.y),vec3f(0.,1.,0.),vec3f(along.y,0.,along.x));
+ let a=.026+.019*tilt+.012*seed;
+ let b=.015+.014*fract(seed*17.73)+.01*pooled;
+ let height=clamp(.000009/(a*b),.007,.016)+.004*pooled;
+ let scale=mix(vec3f(.024),vec3f(a,height,b),f);
+ let uv=(v.clip.xy/u[5].xy*2.-1.)/vec2f(u[1].w,-u[2].w);
+ let ray=u[3].xyz+u[1].xyz*uv.x+u[2].xyz*uv.y;
+ let origin=basis*(ray*v.z.x-v.center+vec3f(0.,.012*f,0.))/scale;
+ let axis=basis*ray/scale;
+ let inv=1./dot(axis,axis);
+ let closest=-dot(axis,origin)*inv;
+ let p=origin+axis*closest;
+ let phase=seed*6.283185;
+ let rim=1.+f*(.107*sin(4.4*p.x+phase)*cos(3.*p.z-phase)
+        +.086*sin(5.1*p.z+2.7*p.x+phase)+.055*cos(10.*p.x-6.*p.z-phase)
+        -.13*p.x);
+ let d=rim*rim-dot(p,p);
+ if(d<=0.){discard;}
+ let reach=sqrt(d*inv);
+ let z=v.z.x+closest-reach;
+ let local=p-axis*reach;
+ // Negative marker keeps the bank's thin profile out of the lake blur.
+ let top=clamp(local.y,0.,1.);
+ return Output(1.003-.033/z,vec4f(z,v.state.x,-2.-top,pooled));
+}
 @fragment fn fragment(v:V)->Output{
+ if(v.mark.z>0.){return deposit(v);}
  let d=dot(v.disc,v.disc);
  if(d>=1.){discard;}
  let z=v.z.x-sqrt(1.-d)*v.z.y;
@@ -54,6 +105,24 @@ fn filterDepth(pos:vec2u,axis:vec2i){
  let ij=vec2i(pos);
  let center=textureLoad(src,ij,0);
  if(center.x==0.||u[4].y<.5){textureStore(dst,ij,center);return;}
+ // Let adjacent rivulets share a surface without smoothing their outlines
+ // against empty space, the lake or particles on a different ledge.
+ if(center.z< -1.){
+   let reach=clamp(f32(bounds.y)*u[2].w*.016/center.x,2.,18.);
+   var sum=center;var weight=1.;
+   for(var k=-4;k<=4;k++){
+     if(k==0){continue;}
+     let t=f32(k)*.25;
+     let adj=textureLoad(src,clamp(ij+axis*i32(round(t*reach)),vec2i(0),vec2i(bounds)-1),0);
+     if(adj.z< -1.){
+       let dz=(center.x-adj.x)*28.;
+       let w=exp(-dz*dz-t*t*1.6);
+       sum+=adj*w;weight+=w;
+     }
+   }
+   textureStore(dst,ij,mix(center,sum/weight,.22+.74*center.w));
+   return;
+ }
  let water=center.y<0.;
  let radius=clamp(f32(bounds.y)*u[2].w*select(.025,.021,water)/center.x,2.,23.);
  let inv=select(21.,32.,water);
@@ -62,7 +131,7 @@ fn filterDepth(pos:vec2u,axis:vec2i){
    let f=f32(j)/6.;
    let s=textureLoad(src,clamp(ij+axis*i32(round(radius*f)),vec2i(0),vec2i(bounds)-1),0);
    let dist=(center.x-s.x)*inv;
-   if(s.x>.001&&(s.y<0.)==water&&abs(dist)<2.){
+   if(s.x>.001&&s.z>= -1.&&(s.y<0.)==water&&abs(dist)<2.){
      let w=exp(-dist*dist*.65-2.*f*f);
      sum+=s*w;norm+=w;
    }

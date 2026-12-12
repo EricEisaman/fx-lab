@@ -400,7 +400,13 @@ export function fragment(gpu) {
 let sx=coord.x/u.info.x;
 ` +
       math(body, true) +
-      "return result;}"
+      `
+if(m.x<.5&&m.z<.5&&stage>4.5&&u.clock.w<.5){
+ let light=uv.x*uv.x*(.27+.62*grain);
+ let bounce=result.xyz*result.xyz*(1.-.52*uv.y)+vec3f(.079,.012,.0013)*light;
+ return vec4f(sqrt(bounce),result.w);
+}
+return result;}`
     );
   return (
     uniforms(false) +
@@ -566,7 +572,8 @@ fn deltaZ(xy:vec2i,axis:vec2i,z:f32)->f32{
  let wn=normalize(cross(du,dv));
  let isWater=s.y<0.;
  let m=select(vec4f(0.,max(.01,s.y),2.,0.),vec4f(6.,clamp((-1.-s.y)*.27,.025,.27),.83,0.),isWater);
- let uv=vec2f(s.z,select(s.w,0.,s.w>.74));
+ let bankDrop=s.z< -1.;
+ let uv=select(vec2f(s.z,select(s.w,0.,s.w>.74)),vec2f(0.),bankDrop);
 ` +
     math(body, true) +
     `
@@ -579,7 +586,27 @@ ${
  }`
     : "if(s.x<=.01){discard;}"
 }
- if(!isWater&&s.w>.74&&stage>=4.&&u.clock.w<.5){
+ if(bankDrop&&stage>=4.&&u.clock.w<.5){
+   // Cooler, basalt-rich contact line and a thicker incandescent centre.
+   let top=sat(-s.z-2.);
+   let flow=wp.xz*63.+vec2f(wp.y*26.,wp.y*43.);
+   let scale=noise2(flow*.71);
+   let detail=noise2(flow*2.7);
+   let pool=smoothstep(.07,.82,s.w);
+   let crest=mix(top,.94,pool);
+   let core=smoothstep(.04,.93,crest+.23*(scale-.5));
+   let skin=smoothstep(.26,.64,heat+.16*(detail-.5)+.32*(scale-.52));
+   let crack=1.-smoothstep(.006,.074,abs(fbm(flow)-.5));
+   let ripple=fbm(wp.xz*vec2f(12.,17.)+.23*vec2f(grain,scale));
+   let veins=1.-smoothstep(.011,.136,abs(ripple-.49));
+   let inner=heat+.19*(scale-.48)+.09*(detail-.5)-.42*(1.-core)+pool*(.33*veins-.19);
+   let shine=pow(sat(dot(reflect(-view,n),normalize(vec3f(-.47,.73,-.49)))),12.);
+   let rock=vec3f(.032,.024,.029)*(.24+.78*grain+.31*detail)+.047*firelight;
+   let glow=fire(inner)*skin+fire(heat+.07)*crack*(.36+.44*core)*smoothstep(.16,.47,heat);
+   let colour=(rock+glow+vec3f(.18,.126,.073)*shine)*(.32+.68*crest);
+   return OutPixel(vec4f(sqrt(clamp(.18*colour,vec3f(0.),vec3f(1.))),1.),1.003-.033/z);
+ }
+ if(!bankDrop&&!isWater&&s.w>.74&&stage>=4.&&u.clock.w<.5){
    let damage=sat(s.w-1.6);
    let split=1.-smoothstep(.006,.052,abs(fbm(wp.xz*26.+vec2f(wp.y*4.))-.5));
    let glow=vec3f(.46,.104,.026)*max(.12,s.y);

@@ -15,7 +15,7 @@ struct Particle {
  p:vec4f, // position and enthalpy
  v:vec4f, // velocity and volume (mL)
  a:vec4f,b:vec4f,c:vec4f, // affine rows, material coordinates and phase
- local:vec4f, // offset from a rigid carrier, material tag
+ local:vec4f, // carrier offset OR bank impact (tangent xz, spread), material tag
 }
 struct Bin {key:atomic<u32>,m:atomic<i32>,x:atomic<i32>,y:atomic<i32>,z:atomic<i32>,heat:atomic<i32>,water:atomic<i32>,head:atomic<u32>}
 struct Node {
@@ -385,6 +385,11 @@ fn floorY(pos:vec3f)->f32{
  if(d<.066){return .224;}
  return bed[i].h;
 }
+fn bedSlope(x:vec3f)->vec2f{
+ let e=vec2f(.05,0.);
+ let slope=vec2f(floorY(x-e.xyy)-floorY(x+e.xyy),floorY(x-e.yyx)-floorY(x+e.yyx))*10.;
+ return normalize(vec3f(slope.x,1.,slope.y)).xz;
+}
 // Jacobi pair constraint removes subcell clumping that pressure on a grid
 // cannot see. Read a frozen snapshot, never another thread's updated pose.
 fn separate(idx:u32)->vec4f{
@@ -606,6 +611,7 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
        let loc=vec3u((x+vec3f(3.))*10000.);
        atomicAdd(&r[68],1u);atomicAdd(&r[77],1u);
        atomicAdd(&r[69],loc.x);atomicAdd(&r[70],loc.y);atomicAdd(&r[71],loc.z);
+       if(tag>=10.){p.local=vec4f(0.);}
        tag=5.;p.c.w=1.;
        v+=norm(vec3f(x.x-cursor.x,.15,x.z-cursor.z))*(.13+.39*sat(load));
      }
@@ -643,6 +649,7 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
      }
      if(bound){p.p=vec4f(x,T);p.v=vec4f(v,p.v.w);return p;}
      tag=select(0.,5.,T<.49);p.c.w=select(0.,1.,tag==5.);v.y=.45*rnd(seed);v+=norm(p.local.xyz)*.32;
+     p.local=vec4f(0.,0.,0.,tag);
    }
  }
  if(tag==1.){
@@ -688,7 +695,7 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
    if(dipping&&length(hd.xz)<.218&&hd.y<.048&&hd.y>-.24){
      let old=atomicLoad(&r[37]);
      if(old<620u&&atomicAdd(&r[28],1u)<min(620u-old,52u)){
-       tag=1.;x=hand+limit(hd,.20);v*=.35;caught=true;
+       tag=1.;x=hand+limit(hd,.20);v*=.35;caught=true;p.local=vec4f(0.,0.,0.,tag);
      }
    }
    if(!caught){
@@ -740,10 +747,8 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
        // Tangential gravity on the stepped rock bed. A bead can pin to
        // a dry ledge until enough liquid arrives to overcome adhesion.
        if(!lake&&receiver==2u&&x.y-floorY(x)<radius+.022&&!inCast){
-         let e=vec2f(.05,0.);
-         let slope=vec2f(floorY(x-e.xyy)-floorY(x+e.xyy),floorY(x-e.yyx)-floorY(x+e.yyx))*10.;
-         let downhill=normalize(vec3f(slope.x,1.,slope.y));
-         v+=vec3f(downhill.x,0.,downhill.z)*.13;
+         let downhill=bedSlope(x);
+         v+=vec3f(downhill.x,0.,downhill.y)*.13;
          let dry=1.-f32(atomicLoad(&bed[bedIndex].wet)&255u)/255.;
          let pin=dry*(1.-smoothstep(1.,4.,p.v.w))*(1.-smoothstep(.025,.19,length(v.xz)));
          v.x*=.976-.49*pin;v.z*=.976-.49*pin;
@@ -768,6 +773,7 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
           p.c.w=1.;
        }
      }
+     let incident=v;
      // Swept substeps also catch the thin walls of a glass and the mould.
      for(var m=0;m<3;m++){
        let old=x;
@@ -802,6 +808,44 @@ fn flipParticle(idx:u32,src:Particle)->Particle{
      if(tag==4.&&x.y<=max(.012,floorY(x)+.043)){tag=0.;p.c.w=0.;}
      if(tag==2.&&(vessel<2u||x.y<=floorY(x)+.045||submerged||(a.density>.66&&v.y>-.59&&x.y<.29))){
        tag=0.;p.c.w=0.;atomicAdd(&r[36],1u);
+     }
+     // Free melt on a ledge spreads along the impact tangent. Keep the
+     // footprint with the grain as it creeps, freezes, or leaves the edge.
+     if(tag==0.||tag==5.){
+       let edge=mould(x);
+       let shore=(bed[column(x)].lake<.5||edge<.066)&&edge>=0.&&vessel==2u;
+       let gap=x.y-floorY(x)-radius;
+       // The next layer can rest on melt without touching the bed. Share
+       // the pooled surface, but keep substrate drag and cooling at contact.
+       let contact=gap>=-.003&&gap<.009;
+       let supported=gap>=.009&&gap<.052&&coarse.melt>.062&&abs(incident.y)<.38;
+       if(shore&&(contact||supported)){
+         let downhill=bedSlope(x);
+         if(p.local.z<=0.){
+           let a=6.283185*rnd(idx+95u);
+           let dir=incident.xz+.24*downhill+.095*vec2f(cos(a),sin(a));
+           let force=sat(.49*length(dir)+.12*max(0.,-incident.y));
+           let tangent=dir/max(.0001,length(dir));
+           p.local=vec4f(tangent*(.43+.75*force),0.,tag);
+         }
+         // The first unit encodes spreading, the next measures the amount
+         // of adjoining melt. Isolated grains stay below the pooling threshold.
+         let pooled=smoothstep(.062,.226,coarse.melt);
+         p.local.z=select(min(1.,p.local.z+.16),mix(p.local.z,1.+pooled,.21),p.local.z>=1.);
+         // A lone drop has much more exposed area per unit of volume
+         // than a deep puddle. Heat loss here is to the cold substrate.
+         if(contact){
+           let exposure=1.-smoothstep(.045,.31,coarse.melt);
+           let transfer=mix(.00092,.0048,exposure)*(.75+.46*rnd(idx+11u));
+           T=max(.065,T-(T-.065)*transfer*min(1.,p.local.z));
+           let liquid=smoothstep(.32,.68,T);
+           let drift=v.xz+downhill*(.086*liquid);
+           let adhesion=mix(.28,.976,liquid);
+           v=vec3f(drift.x*adhesion,v.y,drift.y*adhesion);
+         }
+       }else{
+         p.local.z=max(0.,min(1.,p.local.z)-.25);
+       }
      }
      if(water){
        let amount=u32(round(p.v.w*1000.));
@@ -955,10 +999,19 @@ fn finish(@builtin(global_invocation_id) id:vec3u){
  if(i>=7857u){return;}
  let x=point(i);
  let h=bed[i].h;
- let d=vec2f(floorY(x-vec3f(.05,0.,0.))-floorY(x+vec3f(.05,0.,0.)),floorY(x-vec3f(0.,0.,.05))-floorY(x+vec3f(0.,0.,.05)))*10.;
- let n=(vec2f(127.)+126.*normalize(vec3f(d,1.)).xy)/255.;
+ let n=(vec2f(127.)+126.*bedSlope(x))/255.;
  let height=u32(clamp((h+.25)*43253.1,0.,65535.));
  let wet=atomicLoad(&bed[i].wet);
  let moisture=min(15u,(wet&255u)/16u);
- surface[i]=vec2u((height>>8u)|((height&255u)<<8u)|(moisture<<24u),pack4x8unorm(vec4f(n,0.,0.)));
+ // Reuse the two unused terrain channels for heat and contact shadow.
+ var glow=0.;var contact=0.;
+ if(bed[i].lake<.5){
+   let a=atomicLoad(&bed[i].hot);
+   let level=f32(a>>16u)/5000.-.4;
+   if(a>0u&&abs(level-h)<.06){
+     contact=1.;
+     glow=smoothstep(.24,1.05,f32(a&65535u)*.0001);
+   }
+ }
+ surface[i]=vec2u((height>>8u)|((height&255u)<<8u)|(moisture<<24u),pack4x8unorm(vec4f(n,glow,contact)));
 }`;

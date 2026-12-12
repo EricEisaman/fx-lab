@@ -252,7 +252,7 @@ try {
       assert.ok(counters.bufferUploadBytes <= 8192, name + " bytes " + counters.bufferUploadBytes);
     if (!gpu) assert.equal(counters.readbacks, 0);
     assert.equal(counters.textureWrites, 0);
-    if (name === "water") console.log("Water contact", counters);
+    if (name === "water" || name === "bank-spill") console.log(name, counters);
     records.push([name, counters.bufferUploadBytes]);
 
     await evaluate("d.step(0)");
@@ -512,6 +512,42 @@ try {
     await evaluate("d.pointerUp();run(160)");
     const full = await evaluate("l.getState().water");
     assert.ok(Math.abs(full.jug - empty.dispensed) < 1e-9 && Math.abs(full.supplied - empty.supplied) < 1e-9);
+    await checkGrains();
+
+    // Pour just past the mould. Sample the free grains on the rock, excluding
+    // both airborne spray and any offsets that belong to solid carriers.
+    await evaluate("d.resetEffect();d.setHud(false);d.pointerDown(.53,.12);d.pointerUp();run(118)");
+    await evaluate(
+      "l.setOption('macro',true);l.selectTool('rod');d.pointerDown(-.52,-.43);d.pointerUp();run(67)",
+    );
+    const bank = () =>
+      evaluate(`(async()=>{
+      const f=new Float32Array(await readGrains());
+      let count=0,hot=0,cold=0,linked=0,bare=0,min=2,max=0;
+      for(let i=0;i<f.length;i+=24){
+        const tag=f[i+23],spread=f[i+22]
+        if(f[i]<1.32||!f[i+7]||(tag!==0&&tag!==5))continue;
+        if(!spread&&Math.hypot(f[i+4],f[i+5],f[i+6])<.08)bare++
+        if(spread<.99)continue;
+        count++
+        if(f[i+3]>.5)hot++
+        if(f[i+3]<.42)cold++
+        if(spread>1.24)linked++
+        const strength=Math.hypot(f[i+20],f[i+21])
+        min=Math.min(min,strength);max=Math.max(max,strength)
+      }
+      return {count,hot,cold,linked,bare,min,max}
+    })()`);
+    await snap("bank-spill");
+    const fresh = await bank();
+    await evaluate("run(330)");
+    await snap("bank-basalt");
+    const basalt = await bank();
+    console.log("Bank deposits", fresh, basalt);
+    assert.ok(fresh.count > 30 && fresh.hot > 20 && fresh.linked > 5, "hot spill spreads and pools");
+    assert.ok(fresh.max - fresh.min > 0.08, "footprint varies with impact");
+    assert.ok(fresh.bare < fresh.count * 0.02, "resting upper layer joins the spill");
+    assert.ok(basalt.cold > fresh.cold + 20, "the bank keeps cooled deposits");
     await checkGrains();
   }
   await size(390, 844, true);

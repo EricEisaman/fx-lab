@@ -131,6 +131,11 @@ crust can still have liquid underneath it.
   surface pass refracts the opaque scene. A depth-clipped additive pass
   estimates water thickness for absorption. Refraction uses screen-space
   samples and cannot reconstruct objects off screen.
+  On the bank and mould rim, free lava stores impact direction and spread
+  in the slots used for rigid offsets during pickup. The renderer intersects
+  the view ray with flattened, irregular drops in world space. Local melt
+  density blends nearby deposits and slows their cooling. The Particles
+  view still shows the individual solver samples.
   `volume.js` advects smoke, steam and diffuse light through a 48 × 20 × 40
   volume. Depth limits scattering. Bloom uses six compute reductions.
 - Particle data, pressure and reconstructed surfaces stay on the GPU.
