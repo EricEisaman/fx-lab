@@ -55,7 +55,7 @@ Hit `S` or drag the amber divider in any scene to compare eras side by side in r
 
 Click any thumbnail to jump straight into that sandbox, or open **Code & notes** for a plain-English breakdown of every step and shader file.
 
-### Fluids, Volumetrics & Nature (9)
+### Fluids, Volumetrics & Nature (10)
 
 <table>
   <tr>
@@ -114,8 +114,16 @@ Click any thumbnail to jump straight into that sandbox, or open **Code & notes**
     <td align="center" width="33%" valign="top">
       <a href="https://gamedevpl.github.io/fx-lab/lava/"><img src="./docs/thumbs/lava.jpg" width="260" alt="Pouring molten lava into an iron mould"></a><br>
       <b><a href="https://gamedevpl.github.io/fx-lab/lava/">Molten Lava Playground</a></b> · 8 layers<br>
-      <sub>Scoop, stir, cast and cool lava with seven tools in a basalt pool.</sub><br>
+      <sub>Pour a ladle of lava, quench it with water and lift out the casting. Follow the particles and heat through the mould.</sub><br>
       <sub><a href="./docs/effects/lava/">Code &amp; notes</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%" valign="top">
+      <a href="https://gamedevpl.github.io/fx-lab/volcano/"><img src="./docs/thumbs/volcano.jpg" width="260" alt="Lava breaking around the basalt forge"></a><br>
+      <b><a href="https://gamedevpl.github.io/fx-lab/volcano/">Living Volcano</a></b> · 8 layers<br>
+      <sub>Strike the anvil and follow the wave across the lake. Explore breaking lava sheets, glowing deposits and smoke.</sub><br>
+      <sub><a href="./docs/effects/volcano/">Code &amp; notes</a></sub>
     </td>
   </tr>
 </table>
