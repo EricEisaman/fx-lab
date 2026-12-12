@@ -2,13 +2,13 @@
 
 # FX Lab
 
-**45 interactive WebGL2, WebGPU, Visual Node Graph & Web Audio sandboxes in plain ES modules — zero dependencies, zero build step.**
+**46 interactive WebGL2, WebGPU, Visual Node Graph & Web Audio sandboxes in plain ES modules — zero dependencies, zero build step.**
 
 [**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/) · [gamedev.pl](https://www.gamedev.pl) · [YouTube](https://www.youtube.com/@gamedev_pl) · [Game Design Codex](https://github.com/gamedevpl/gdc) · [Lumen Lab](https://github.com/gamedevpl/silnik3d-od-zera/tree/main/docs/lumen-lab)
 
 ![Stars](https://img.shields.io/github/stars/gamedevpl/fx-lab?style=flat-square)
 ![License](https://img.shields.io/github/license/gamedevpl/fx-lab?style=flat-square)
-![Effects](https://img.shields.io/badge/effects-45%20live-00e4ac?style=flat-square)
+![Effects](https://img.shields.io/badge/effects-46%20live-00e4ac?style=flat-square)
 ![Stack](https://img.shields.io/badge/WebGL2_%2F_WebGPU-vanilla_JS-f59e0b?style=flat-square)
 
 <br>
@@ -51,11 +51,11 @@ Hit `S` or drag the amber divider in any scene to compare eras side by side in r
 
 ---
 
-## All 39 effects
+## Effect gallery
 
 Click any thumbnail to jump straight into that sandbox, or open **Code & notes** for a plain-English breakdown of every step and shader file.
 
-### Fluids, Volumetrics & Nature (8)
+### Fluids, Volumetrics & Nature (9)
 
 <table>
   <tr>
@@ -111,8 +111,11 @@ Click any thumbnail to jump straight into that sandbox, or open **Code & notes**
       <sub>Jagged re-rolled line, midpoint-displacement quads, forked HDR bolts, noise-driven arcs &amp; shadowed volumetric fog.</sub><br>
       <sub><a href="./docs/effects/lightning/">Code &amp; notes</a></sub>
     </td>
-    <td align="center" valign="middle">
-      <sub><b>Interactive physics:</b> Click or drag directly inside the water cistern, tall grass, fire chamber, or metaballs lava lamp to stir, ripple, trample, or stretch glowing liquid bridges in real time.</sub>
+    <td align="center" width="33%" valign="top">
+      <a href="https://gamedevpl.github.io/fx-lab/lava/"><img src="./docs/thumbs/lava.jpg" width="260" alt="Pouring molten lava into an iron mould"></a><br>
+      <b><a href="https://gamedevpl.github.io/fx-lab/lava/">Molten Lava Playground</a></b> · 8 layers<br>
+      <sub>Scoop, stir, cast and cool lava with seven tools in a basalt pool.</sub><br>
+      <sub><a href="./docs/effects/lava/">Code &amp; notes</a></sub>
     </td>
   </tr>
 </table>
@@ -400,7 +403,7 @@ python3 -m http.server 8080 --directory docs
 Then open <http://localhost:8080/>.
 
 <details>
-<summary><b>Project layout</b> (all 45 self-contained effect modules)</summary>
+<summary><b>Project layout</b> (all 46 self-contained effect modules)</summary>
 
 ```text
 docs/
@@ -410,7 +413,7 @@ docs/
 └── effects/<id>/       # Self-contained shader + simulation + renderer + README.md
 ```
 
-WebGPU compute demos (`gi`, `destruction`, `collisions`, `volcano`) ship both WGSL compute pipelines and automatic WebGL2 fallbacks (`?renderer=webgl2`).
+WebGPU compute demos (`gi`, `destruction`, `collisions`, `volcano`, `lava`) ship both WGSL compute pipelines and automatic WebGL2 fallbacks (`?renderer=webgl2`).
 
 </details>
 

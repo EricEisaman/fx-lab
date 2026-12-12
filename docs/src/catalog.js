@@ -3,6 +3,8 @@ import { STYLES as ART_STYLES } from "../effects/styles/presets.js";
 import { MUSIC_PRESETS } from "../effects/music/presets.js";
 import { RITUAL_PHRASES } from "../effects/citadel/crowd-audio.js?v=18";
 
+import { lavaLesson } from "../effects/lava/lesson.js";
+
 export const REPO_TREE_BASE = "https://github.com/gamedevpl/fx-lab/tree/main/";
 
 export const UI = {
@@ -6213,6 +6215,7 @@ export const EFFECTS = [
       action: { id: "play", en: "Play / Pause", pl: "Graj / Pauza", toggle: true },
     })),
   },
+  lavaLesson,
   {
     id: "volcano",
     sourcePath: "docs/effects/volcano",
@@ -6603,7 +6606,7 @@ const EFFECT_ORDER = [
   // Stylization
   "splats", "styles", "toon", "borderlands", "rotoscope", "hd2d", "pixel3d", "pixelwave", "dithering", "ascii",
   // Volumetrics & Fluids
-  "fire", "volcano", "water", "clouds", "lightning", "metaballs",
+  "fire", "volcano", "lava", "water", "clouds", "lightning", "metaballs",
   // Lighting & Materials
   "shadows", "gi", "reflections", "glass", "fog", "neon", "materials", "skin", "tonemapping",
   // Physics & Motion

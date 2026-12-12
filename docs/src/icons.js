@@ -2,6 +2,7 @@
 // Uses integer pixel coords + shape-rendering="crispEdges" so icons stay razor-sharp at 16px and 48px.
 
 const ICONS = {
+  lava: `<path fill="#131126" d="M0 0h12v12H0z"/><path fill="#fd6223" d="M0 9h4V8h4v1h4v3H0zM2 5h1v2H2z"/><path fill="#ffe080" d="M1 3h7v2H1zM1 9h2v1H1zm6 1h4v1H7z"/><path fill="#ab7490" d="M1 4h7v1H7v1H3V5H1zM8 3h2V2h2v2H8z"/>`,
   // Floating pixel watchtower island (red roof, stone tower, green turf, cyan waterfall)
   splats:
     `<rect x="5" y="1" width="2" height="1" fill="#151423"/>` +

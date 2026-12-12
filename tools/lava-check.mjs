@@ -1,0 +1,378 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const output = process.argv[2];
+if (!output) throw Error("Supply an output directory");
+const timeout = setTimeout(() => process.emit("SIGTERM"), 80000);
+const mode = process.argv[3] || "auto";
+const chrome = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const root = fileURLToPath(new URL("../docs/", import.meta.url));
+const server = createServer(async (req, res) => {
+  try {
+    let path = resolve(root, "." + decodeURIComponent(new URL(req.url, "http://localhost").pathname));
+    if (!path.startsWith(root.replace(/\/$/, "") + sep)) throw new Error("outside root");
+    if (req.url.split("?")[0].endsWith("/")) path = join(path, "index.html");
+    const mime = {
+      ".js": "text/javascript",
+      ".css": "text/css",
+      ".html": "text/html",
+      ".json": "application/json",
+    };
+    res.setHeader("Content-Type", mime[extname(path)] || "application/octet-stream");
+    res.end(await readFile(path));
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await mkdir(output, { recursive: true });
+const profile = await mkdtemp(join(output, ".headless-chrome-"));
+let browser;
+let exiting;
+const pending = new Map();
+async function cleanup() {
+  if (browser && browser.exitCode === null && browser.signalCode === null) {
+    browser.kill("SIGTERM");
+    await exiting;
+  }
+  clearTimeout(timeout);
+  server.closeAllConnections();
+  server.close();
+  await rm(profile, {
+    recursive: true,
+    force: true,
+    maxRetries: 4,
+    retryDelay: 200,
+  });
+}
+process.once("SIGINT", () => {
+  void cleanup().finally(() => process.exit(130));
+});
+process.once("SIGTERM", () => {
+  void cleanup().finally(() => process.exit(143));
+});
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  browser = spawn(
+    chrome,
+    [
+      "--headless=new",
+      "--remote-debugging-pipe",
+      "--no-first-run",
+      "--disable-background-networking",
+      "--disable-extensions",
+      "--disable-sync",
+      "--mute-audio",
+      "--renderer-process-limit=1",
+      "--window-size=640,360",
+      "--user-data-dir=" + profile,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
+  );
+  exiting = once(browser, "exit");
+  exiting.then(() => {
+    for (const p of pending.values()) p.reject(new Error("Chrome closed"));
+  });
+  let input = "",
+    seq = 0,
+    session;
+  const errors = [];
+  browser.stdio[4].setEncoding("utf8").on("data", (chunk) => {
+    input += chunk;
+    let end;
+    while ((end = input.indexOf("\0")) >= 0) {
+      const msg = JSON.parse(input.slice(0, end));
+      input = input.slice(end + 1);
+      const p = pending.get(msg.id);
+      if (p) {
+        pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) p.reject(new Error(msg.error.message));
+        else p.resolve(msg.result);
+      } else if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
+        errors.push(msg.params.args.map((a) => a.description || a.value).join(" "));
+      } else if (msg.method === "Log.entryAdded" && msg.params.entry.source === "rendering") {
+        if (errors.length < 4) errors.push(msg.params.entry.text);
+      } else if (msg.method === "Runtime.exceptionThrown") {
+        errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+      }
+    }
+  });
+  function call(method, params = {}, sessionId = session) {
+    const id = ++seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Timeout: " + method));
+      }, 90000);
+      pending.set(id, { resolve, reject, timer });
+      browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0");
+    });
+  }
+  async function evaluate(expression, userGesture = false) {
+    const ans = await call("Runtime.evaluate", {
+      expression,
+      userGesture,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (ans.exceptionDetails)
+      throw new Error(ans.exceptionDetails.exception?.description || ans.exceptionDetails.text);
+    return ans.result.value;
+  }
+  const { targetInfos } = await call("Target.getTargets");
+  const target = targetInfos.find((t) => t.type === "page");
+  ({ sessionId: session } = await call("Target.attachToTarget", {
+    targetId: target.targetId,
+    flatten: true,
+  }));
+  await call("Runtime.enable");
+  await call("Page.enable");
+  await call("Log.enable");
+  const size = (width, height, mobile = false) =>
+    call("Emulation.setDeviceMetricsOverride", { width, height, mobile, deviceScaleFactor: 1 });
+  await size(1152, 720);
+  if (mode === "fallback") {
+    await call("Page.addScriptToEvaluateOnNewDocument", {
+      source: "Object.defineProperty(navigator,'gpu',{value:undefined});",
+    });
+  }
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(
+    function(){
+      let measurements;
+      window.glStart=()=>measurements={drawCalls:0,textureWrites:0,readbacks:0,bufferUploadBytes:0};
+      window.glEnd=()=>{const v=measurements;measurements=null;return v};
+      const proto=WebGL2RenderingContext.prototype;
+      for(const [name,key] of Object.entries({drawElementsInstanced:"drawCalls",drawArrays:"drawCalls",texSubImage2D:"textureWrites",texImage2D:"textureWrites",readPixels:"readbacks",bufferSubData:"bufferUploadBytes"})){
+        const original=proto[name];
+        proto[name]=function(...args){
+          if(measurements)measurements[key]+=name==="bufferSubData"?(args[4]?args[4]*args[2].BYTES_PER_ELEMENT:args[2].byteLength):1;
+          return original.apply(this,args);
+        }
+      }
+    })()`,
+  });
+  const { watchGPU } = await import("./volcano-webgpu.mjs");
+  await call("Page.addScriptToEvaluateOnNewDocument", { source: "(" + watchGPU.toString() + ")()" });
+  await call("Page.navigate", {
+    url:
+      "http://127.0.0.1:" +
+      server.address().port +
+      "/lava/?director=1&lang=pl" +
+      (["auto", "fallback"].includes(mode) ? "" : "&renderer=" + mode),
+  });
+  for (let i = 0; i < 80; i++) {
+    if (await evaluate("!!window.FXLAB?.__director")) break;
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  const ready = await evaluate("window.d=FXLAB.__director; d.waitReady()");
+  console.log(ready, await evaluate("window.l=FXLAB.lava;l?.getRendererInfo()"));
+  assert.equal(ready.fx, "lava");
+  if (mode === "webgpu") assert.equal(ready.backend, "webgpu");
+  if (mode === "webgl2" || mode === "fallback") assert.equal(ready.backend, "webgl2");
+  if (mode === "fallback") assert.ok(await evaluate("l.getRendererInfo().fallbackReason"));
+  if (!(await evaluate("!!l"))) throw Error("Boot failed: " + errors.join("\n"));
+  const records = [];
+  const snap = async (name) => {
+    const record = await evaluate(
+      "(async()=>{const gpu=l.getRendererInfo().backend==='webgpu';gpu?beginGPUFrame():glStart();await d.step(1/60);return [l.getPerfStats(),gpu?endGPUFrame():glEnd()]})()",
+    );
+    const [stats, counters] = record;
+    assert.equal(stats.bufferUploadBytes, counters.bufferUploadBytes);
+    assert.equal(stats.drawCalls, counters.drawCalls);
+    if (ready.backend === "webgpu") {
+      assert.ok(counters.drawCalls <= 24 && counters.computeDispatches <= 40);
+      assert.equal(counters.textureWrites + counters.readbacks, 0);
+      assert.equal(counters.submissions, 1);
+    }
+    if (ready.backend === "webgpu")
+      assert.ok(counters.bufferUploadBytes <= 8192, name + " bytes " + counters.bufferUploadBytes);
+    records.push([name, counters.bufferUploadBytes]);
+
+    await evaluate("d.step(0)");
+    await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
+    const { data } = await call("Page.captureScreenshot", { format: "jpeg", quality: 91, fromSurface: true });
+    await writeFile(join(output, mode + "-" + name + ".jpg"), Buffer.from(data, "base64"));
+  };
+  await evaluate(
+    "window.run=async n=>{for(let i=0;i<n;i++)await d.step(1/60,false);return d.step(0)};run(11)",
+  );
+  await snap("start");
+  const mouse = async (type, x, y) =>
+    call("Input.dispatchMouseEvent", {
+      type,
+      x,
+      y,
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      clickCount: 1,
+    });
+  await mouse("mousePressed", 812, 367);
+  await mouse("mouseReleased", 812, 367);
+  await evaluate("run(37)");
+  await snap("pour");
+  const [state, reported, measured] = await evaluate(
+    "(async()=>{const gpu=l.getRendererInfo().backend==='webgpu';gpu?beginGPUFrame():glStart();await d.step(1/60);return [l.getState(),l.getPerfStats(),gpu?endGPUFrame():glEnd()]})()",
+  );
+  console.log("During pour", state.load, reported, measured);
+  assert.ok(state.load > 0 && state.load < 124);
+  for (const key of ["drawCalls", "bufferUploadBytes"]) assert.equal(reported[key], measured[key], key);
+  assert.equal(measured.readbacks, 0);
+  assert.equal(measured.textureWrites, 0);
+  if (ready.backend === "webgpu") {
+    assert.equal(measured.computeDispatches, 10);
+    assert.equal(measured.computeDispatches, reported.computeDispatches);
+    assert.ok(measured.bufferUploadBytes <= 8192);
+    assert.equal(measured.submissions, 1);
+    assert.equal(await evaluate("hasGLContext()"), false);
+  }
+  await evaluate("d.setHud(false)");
+  await snap("clean");
+  await size(640, 360);
+  await snap("thumb");
+  await size(1152, 720);
+  if (errors.length) throw Error(errors.slice(0, 3).join("\n"));
+  await evaluate("d.setHud(false);run(77)");
+  await snap("bank");
+  await evaluate("l.selectTool('water');d.pointerDown(.41,-.02);run(52)");
+  await snap("water");
+  await evaluate("d.pointerUp();d.setStep(3);d.setSplit(true,.5);run(18)");
+  await snap("heat");
+  const cool = await evaluate("l.getState()");
+  assert.ok(cool.landed === 124 && cool.mould.heat < 0.46 && cool.steam > 0);
+  await evaluate("l.selectTool('mould');d.pointerDown(.41,0);d.pointerMove(.63,.02);run(20)");
+  assert.ok(await evaluate("l.getState().casts===1&&l.getState().grabbed"));
+  await evaluate(
+    "d.pointerUp();d.setSplit(false);d.setStep(7);l.selectTool('ladle');d.pointerDown(-.21,0);d.pointerUp();run(63)",
+  );
+  await snap("lift");
+  assert.equal(await evaluate("l.getState().load"), 124);
+  for (let i = 0; i < 8; i++) {
+    const stage = await evaluate(
+      "(async()=>{d.setStep(" +
+        i +
+        ");d.setSplit(true,.42);await d.step(1/60);return FXLAB.current().stepIdx})()",
+    );
+    assert.equal(stage, i);
+  }
+  await evaluate(
+    "d.setSplit(false);d.setStep(7);d.setHud(true);document.querySelector('#audioBtn').click();",
+    true,
+  );
+  await evaluate(
+    "window.pickTool=i=>document.querySelectorAll('.lavaRack button')[i].click();pickTool(1);d.pointerDown(-.11,0);run(32)",
+    true,
+  );
+  console.log("Audio events", await evaluate("l.getState().voices"));
+  assert.ok(await evaluate("l.getState().voices>0"));
+  await evaluate("d.pointerUp();pickTool(3);d.pointerDown(-.09,.05);d.pointerUp();run(30)");
+  await snap("stone");
+  for (let n = 0; n < 40 && (await evaluate("l.getState().samples<3")); n++)
+    await new Promise((r) => setTimeout(r, 60));
+  assert.equal(await evaluate("l.getState().samples"), 3);
+  await evaluate("pickTool(4);d.pointerDown(-.25,.04);run(44)");
+  console.log("Decoded/played", await evaluate("[l.getState().samples,l.getState().played]"));
+  assert.ok(await evaluate("l.getState().played>0"));
+  await evaluate("d.pointerUp()");
+  assert.equal(await evaluate("l.getState().stones"), 2);
+  await evaluate("pickTool(6);d.pointerDown(.11,0);run(20)");
+  await evaluate(
+    "d.pointerUp();pickTool(7);document.querySelector('#lang').click();document.querySelector('#actionBtn').click();",
+  );
+  assert.equal(
+    await evaluate("document.documentElement.lang==='en'&&l.getState().thermal&&l.getState().tool==='orbit'"),
+    true,
+  );
+  await mouse("mousePressed", 700, 328);
+  await mouse("mouseMoved", 779, 352);
+  await mouse("mouseReleased", 779, 352);
+  await snap("orbit");
+  await evaluate(
+    "d.resetEffect();d.setHud(false);d.setStep(7);l.setOption('hands',true);d.pointerDown(.41,-.02);d.pointerUp();run(38)",
+  );
+  await snap("glove");
+  await evaluate("l.setOption('macro',true);run(5)");
+  await snap("macro");
+  await evaluate("l.setOption('macro',false);run(90)");
+  await evaluate("l.selectTool('stamp');d.pointerDown(.41,0);d.pointerUp();run(3)");
+  assert.ok(await evaluate("l.getState().stamp"));
+  await evaluate("l.selectTool('water');d.pointerDown(.41,0);run(24)");
+  await evaluate("l.setOption('cut',true);l.setOption('macro',true)");
+  await snap("core");
+  await evaluate("run(55)");
+  await evaluate("d.pointerUp();l.setOption('cut',false);l.selectTool('mould');d.pointerDown(.41,0);run(24)");
+  assert.ok(await evaluate("l.getState().casts===1&&l.getState().grabbed"), "lift the sealed casting");
+  await snap("seal");
+  await evaluate(
+    "d.pointerUp();d.resetEffect();l.selectTool('glass');d.pointerDown(-.19,0);d.pointerUp();l.selectTool('ladle');d.pointerDown(-.19,0);d.pointerUp();run(48)",
+  );
+  await snap("glass");
+  await evaluate("run(80)");
+  await evaluate("l.setOption('hands',true);run(20)");
+  await snap("grip");
+  await evaluate("d.setStep(0);d.pointerDown(-.19,0);d.pointerUp();run(67)");
+  await snap("particles");
+  await evaluate("d.setStep(7);l.selectTool('wood');d.pointerDown(.04,0);d.pointerUp();run(54)");
+  await snap("wood");
+  assert.ok(await evaluate("l.getState().load>110 && l.getState().vessels[0].count===0"));
+  await size(390, 844, true);
+  await evaluate("d.resetEffect();d.setHud(true);d.setStep(7);d.setSplit(false);run(28)");
+  await snap("mobile");
+  await evaluate("pickTool(9)");
+  await snap("drawer");
+  assert.equal(await evaluate("document.querySelectorAll('.lavaChoices button').length"), 11);
+  await evaluate("document.querySelector('.lavaChoices button').click()");
+  assert.equal(await evaluate("l.getState().tool"), "receiver");
+  await evaluate("pickTool(0)");
+  const touch = async (type, x, y) =>
+    call("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 0 }] });
+  await touch("touchStart", 138, 408);
+  await touch("touchEnd");
+  await evaluate("run(48)");
+  assert.ok(await evaluate("l.getState().load<124"));
+  await evaluate("pickTool(8)");
+  assert.ok(await evaluate("l.getState().slow"));
+  await evaluate("d.select('fire',0,false)");
+  assert.equal(await evaluate("document.querySelector('#lavaDesk').hidden"), true);
+  await evaluate("d.select('lava',7,false)");
+  assert.equal(
+    await evaluate("!document.querySelector('#lavaDesk').hidden&&FXLAB.current().effect.id==='lava'"),
+    true,
+  );
+  await evaluate("d.step(1/60)");
+  console.log("Touch, split, controls, navigation OK", JSON.stringify(records));
+  if (mode === "auto") {
+    // Also cover the normal animation loop with the regular site UI.
+    await size(1152, 720);
+    await call("Page.navigate", { url: "http://127.0.0.1:" + server.address().port + "/lava/" });
+    for (let i = 0; i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 110));
+      if (await evaluate("!!window.FXLAB?.lava&&!FXLAB.__director&&FXLAB.lava.getState().time>.15")) break;
+    }
+    const before = await evaluate("FXLAB.lava.getState()");
+    assert.ok(before.time > 0.1 && before.load === 124);
+    await mouse("mousePressed", 824, 352);
+    await mouse("mouseReleased", 824, 352);
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 90));
+      if (await evaluate("FXLAB.lava.getState().landed>10")) break;
+    }
+    assert.ok(await evaluate("FXLAB.lava.getState().landed>10"));
+    const { data } = await call("Page.captureScreenshot", { format: "jpeg", quality: 90, fromSurface: true });
+    await writeFile(join(output, "play.jpg"), Buffer.from(data, "base64"));
+    await evaluate("FXLAB.openCatalog(true);");
+    assert.ok(await evaluate("!!document.querySelector('.fx-card[data-fx=lava]')"));
+    console.log("Normal animation and catalog OK");
+  }
+  if (errors.length) throw Error(errors.slice(0, 3).join("\n"));
+} finally {
+  await cleanup();
+}

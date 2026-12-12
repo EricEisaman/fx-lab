@@ -1,14 +1,14 @@
 // FX Lab controller: lazy-loaded WebGL2 effects, scalable catalog overlay, orbit/zoom camera,
 // draggable split-screen divider, URL deep-linking, and window.FXLAB API.
 
-import { EFFECTS, CATEGORIES, UI, REPO_TREE_BASE, getEffect } from "./catalog.js?v=52";
+import { EFFECTS, CATEGORIES, UI, REPO_TREE_BASE, getEffect } from "./catalog.js?v=53";
 import { clamp } from "./gl-utils.js";
-import { getEffectIconSvg } from "./icons.js?v=3";
+import { getEffectIconSvg } from "./icons.js?v=4";
 import { createAudioEngine } from "./audio.js?v=13";
 import { initSiteMenu } from "./site-menu.js";
 
 const canvas = document.getElementById("c");
-// A direct WebGPU volcano visit needs no WebGL drawing buffer. Acquire the
+// A direct WebGPU visit needs no WebGL drawing buffer. Acquire the
 // shared context only when a legacy effect or the fallback actually uses it.
 let gl;
 function getWebGL(){
@@ -70,6 +70,7 @@ const LOADERS = {
   borderlands: () => import("../effects/borderlands/index.js").then(m => m.createBorderlandsEffect),
   sfxgen: () => import("../effects/sfxgen/index.js?v=19").then(m => m.createSfxgenEffect),
   citadel: () => import("../effects/citadel/index.js?v=40").then(m => m.createCitadelEffect),
+  lava: () => import("../effects/lava/index.js").then(m => m.createLavaEffect),
   volcano: () => import("../effects/volcano/index.js?v=25").then(m => m.createVolcanoEffect),
   rotoscope: () => import("../effects/rotoscope/index.js?v=31").then(m => m.createRotoscopeEffect),
   music: () => import("../effects/music/index.js?v=29").then(m => m.createMusicEffect),
@@ -99,21 +100,21 @@ async function loadEngine(id) {
     // Double rAF guarantees the browser paints & composites the pixel loader before synchronous GLSL/WGSL compile.
     await nextFrame();
     await nextFrame();
-    // The forge acquires the shared GL context itself, only if it needs it.
-    const volcano = id === "volcano";
+    // Dual renderers request the shared GL context only for their fallback.
+    const dualRenderer = id === "volcano" || id === "lava";
     const options = { canvas, params, audio, getWebGL };
     // A renderer override belongs to the linked scene, not the next catalog entry.
-    if (params.has("renderer") && volcano !== (initialEffect.id === "volcano")) {
+    if (params.has("renderer") && id !== initialEffect.id) {
       options.params = new URLSearchParams(params);
       options.params.delete("renderer");
     }
-    if (volcano) options.onRendererChange = () => {
+    if (dualRenderer) options.onRendererChange = () => {
       if (currentEffect.id !== id || activeEngine?.id !== id) return;
       syncCanvasVisibility();
       syncUrl();
       updateCard();
     };
-    engines.set(id, await factory(volcano ? null : getWebGL(), options));
+    engines.set(id, await factory(dualRenderer ? null : getWebGL(), options));
   }
   return engines.get(id);
 }
@@ -843,7 +844,7 @@ function syncCanvasVisibility() {
   canvas.style.pointerEvents = activeEngine.usesExternalCanvas && !activeEngine.keepCanvasInput ? "none" : "";
 }
 
-function updateVolcanoRenderer(visible) {
+function updateRendererControl(visible) {
   let group = $("volcanoRenderer");
   if (!visible) {
     if (group) group.hidden = true;
@@ -931,7 +932,8 @@ function updateCard() {
   $("next").setAttribute("aria-label", u.next);
   $("pauseBtn").textContent = paused ? u.resume : u.pause;
   $("resetBtn").textContent = u.resetCam;
-  updateVolcanoRenderer(ready && currentEffect.id === "volcano");
+  updateRendererControl(ready && (currentEffect.id === "volcano" || currentEffect.id === "lava"));
+  if (ready) activeEngine.setLanguage?.(lang);
 
   $("kicker").textContent = `${u.stepLabel(currentStepIdx, n)} · ${badge}`;
   $("stepTitle").textContent = lang === "pl" ? st.pl : st.en;
@@ -1003,7 +1005,9 @@ function updateCard() {
   const isShadergraph = currentEffect.id === "shadergraph";
   const isCompositor = currentEffect.id === "compositor";
   const isTexgraph = currentEffect.id === "texgraph";
-  $("hintLine").textContent = isWaterLive
+  $("hintLine").textContent = currentEffect.id === "lava"
+    ? (lang === "pl" ? "Przeciągnij narzędzie · T termowizja · S porównanie · R od nowa" : "Drag a tool · T thermal · S split · R restart")
+    : isWaterLive
     ? u.waterClickHint
     : (isShadows ? u.shadowsClickHint : (isCloth ? u.clothClickHint : (isFurLive ? u.furClickHint : (isGlass ? u.glassClickHint : (isClouds ? u.cloudsClickHint : (isGrass ? u.grassClickHint : (isPathtracing ? u.pathtracingClickHint : (isToon ? u.toonClickHint : (isAa ? u.aaClickHint : (isReflections ? u.reflectionsClickHint : (isSurface ? u.surfaceClickHint : (isFog ? u.fogClickHint : (isGi ? u.giClickHint : (isTextures ? u.texturesClickHint : (isPortals ? u.portalsClickHint : (isTonemapping ? u.tonemappingClickHint : (isPixel3d ? u.pixel3dClickHint : (isAnimation ? u.animationClickHint : (isSkin ? u.skinClickHint : (isTerrain ? u.terrainClickHint : (isDestruction ? u.destructionClickHint : (isCollisions ? u.collisionsClickHint : (isAscii ? u.asciiClickHint : (isHd2d ? u.hd2dClickHint : (isDithering ? u.ditheringClickHint : (isMaterials ? u.materialsClickHint : (isPixelwave ? u.pixelwaveClickHint : (isNeon ? u.neonClickHint : (isStyles ? u.stylesClickHint : (isMetaballs ? u.metaballsClickHint : (isBorderlands ? u.borderlandsClickHint : (isSfxgen ? u.sfxgenClickHint : (isVolcano ? u.volcanoClickHint : (isCitadel ? u.citadelClickHint : (isRotoscope ? u.rotoscopeClickHint : (isMusic ? u.musicClickHint : (isShadergraph ? u.shadergraphClickHint : (isCompositor ? u.compositorClickHint : (isTexgraph ? u.texgraphClickHint : (isLightning ? u.lightningClickHint : u.dragHint))))))))))))))))))))))))))))))))))))))));
   const isChannelOnly = !currentEffect.videoLabelKey || currentEffect.videoLabelKey === "channelLink";
@@ -1288,7 +1292,7 @@ canvas.addEventListener("pointerdown", ev => {
     lastY = ev.clientY;
     canvas.classList.add("dragging");
   } else if (pointers.size === 2) {
-    if (draggingEffect && activeEngine && typeof activeEngine.onPointerUp === "function") activeEngine.onPointerUp(ev.pointerId);
+    if (draggingEffect && activeEngine && typeof activeEngine.onPointerUp === "function") activeEngine.onPointerUp(ev.pointerId, true);
     draggingEffect = false;
     draggingCam = false;
     const pts = [...pointers.values()];
@@ -1335,7 +1339,7 @@ function endCanvasPointer(ev) {
     canvas.classList.remove("dragging");
   }
   if (wasEffect && activeEngine && typeof activeEngine.onPointerUp === "function") {
-    activeEngine.onPointerUp(ev.pointerId);
+    activeEngine.onPointerUp(ev.pointerId, ev.type === "pointercancel");
     return;
   }
   if (wasClick && activeEngine && typeof activeEngine.onCanvasClick === "function") {

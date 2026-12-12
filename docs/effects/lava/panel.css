@@ -1,0 +1,245 @@
+#lavaDesk {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  font:
+    bold 14px Proxima,
+    sans-serif;
+  color: #fff4db;
+}
+#lavaDesk[hidden],
+.no-hud #lavaDesk,
+body:has(#catalogModal:not([hidden])) #lavaDesk {
+  display: none;
+}
+.lava-active #c {
+  cursor: crosshair;
+}
+.lavaRack,
+.lavaHint {
+  position: absolute;
+  background: rgba(22, 18, 29, 0.92);
+  box-shadow:
+    0 0 0 2px #100f19,
+    4px 5px 0 2px #100f1966;
+  display: flex;
+  align-items: center;
+}
+.lavaRack {
+  pointer-events: auto;
+  right: var(--right, 18px);
+  top: 49%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+}
+.lavaRack button {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  color: #ebdcd3;
+  font: inherit;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  min-height: 0;
+  width: 74px;
+  padding: 4px 0;
+  touch-action: manipulation;
+}
+.lavaRack button svg {
+  width: 24px;
+  height: 24px;
+}
+.lavaRack button:active {
+  transform: none;
+}
+.lavaRack button:hover {
+  background: #453349;
+  color: #fff;
+}
+.lavaRack button[aria-pressed="true"] {
+  background: #ffb364;
+  color: #201523;
+  transform: none;
+}
+.lavaRack button:focus-visible {
+  outline: 2px solid #60fbe2;
+}
+.lavaRack button:last-child {
+  border-top: 1px solid #604449;
+}
+.lavaHint {
+  max-width: 96vw;
+  top: 73px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  gap: 10px;
+  padding: 7px 13px;
+}
+.lavaHint b {
+  color: #ffb364;
+  font: 700 13px monospace;
+}
+@media (max-height: 640px) and (min-width: 781px) {
+  .lavaRack {
+    top: 48%;
+    flex-flow: row wrap;
+    width: 104px;
+  }
+  .lavaRack button {
+    width: 46px;
+    height: 42px;
+  }
+  .lavaRack span {
+    display: none;
+  }
+  .lavaHint {
+    top: 58px;
+  }
+}
+@media (max-width: 780px) {
+  .lavaRack {
+    top: calc(58px + env(safe-area-inset-top));
+    left: 7px;
+    right: 7px;
+    transform: none;
+    flex-direction: row;
+    gap: 0;
+    justify-content: space-evenly;
+    padding: 2px;
+  }
+  .lavaRack button {
+    width: 11%;
+    height: 42px;
+    padding: 0;
+  }
+  .lavaRack button:last-child {
+    border: 0;
+  }
+  .lavaRack button span {
+    font-size: 10px;
+  }
+  .lavaRack button svg {
+    width: 21px;
+    height: 21px;
+  }
+  .lavaHint {
+    top: calc(113px + env(safe-area-inset-top));
+    font-size: clamp(11px, 3.3vw, 13px);
+  }
+  .lava-active .split-tags {
+    top: calc(153px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 480px) {
+  .lavaRack button span {
+    clip-path: inset(50%);
+    position: absolute;
+  }
+  .lavaRack button svg {
+    width: 23px;
+    height: 23px;
+  }
+}
+@media (max-height: 520px) {
+  .lavaRack button span,
+  .lavaHint {
+    display: none;
+  }
+  .lavaRack button {
+    height: 32px;
+  }
+  .lavaRack {
+    top: 52px;
+    transform: none;
+  }
+}
+
+.lavaDrawer {
+  position: absolute;
+  pointer-events: auto;
+  right: calc(var(--right, 18px) + 99px);
+  top: 49%;
+  transform: translateY(-50%);
+  color: #fff1db;
+  width: min(320px, 92vw);
+  background: #16121df7;
+  box-shadow:
+    0 0 0 2px #0e0b15,
+    5px 5px 0 2px #100f1966;
+  padding: 10px;
+  max-height: 58vh;
+  overflow: auto;
+}
+.lavaChoices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.lavaDrawer button {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 3px;
+  color: inherit;
+  border: 1px solid #554453;
+  background: #332937;
+  min-height: 36px;
+  box-shadow: none;
+  touch-action: manipulation;
+}
+.lavaDrawer button[aria-pressed="true"] {
+  color: #24152b;
+  background: #ffb364;
+}
+.lavaDrawer button:hover {
+  border-color: #ffb364;
+}
+.lavaDrawer label {
+  display: flex;
+  align-items: center;
+  margin: 10px 0;
+  gap: 8px;
+}
+.lavaDrawer input {
+  min-width: 60px;
+  flex: 1;
+  accent-color: #ffb364;
+}
+.lavaDrawer output {
+  color: #69f5d9;
+  font: 12px monospace;
+}
+@media (max-width: 780px) {
+  .lavaRack button {
+    width: 10%;
+  }
+  .lavaDrawer {
+    right: 50%;
+    top: calc(151px + env(safe-area-inset-top));
+    transform: translateX(50%);
+    max-height: 46vh;
+  }
+  .lavaHint {
+    white-space: normal;
+    max-width: 95vw;
+    width: max-content;
+  }
+}
+@media (max-height: 520px) {
+  .lavaDrawer {
+    top: 94px;
+    max-height: 55vh;
+  }
+}
+@media (max-height: 640px) and (min-width: 781px) {
+  .lavaDrawer {
+    right: 150px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}

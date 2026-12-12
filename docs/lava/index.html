@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-fx="lava">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Molten Lava Playground — FX Lab | gamedev.pl</title>
+<meta name="description" content="Pour lava into an iron mould, cool it and lift out the casting. Eight interactive layers in WebGPU and WebGL2.">
+<link rel="canonical" href="https://gamedevpl.github.io/fx-lab/lava/">
+<meta property="og:site_name" content="FX Lab · gamedev.pl">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gamedevpl.github.io/fx-lab/lava/">
+<meta property="og:title" content="Molten Lava Playground — FX Lab">
+<meta property="og:description" content="Pour lava into an iron mould, cool it and lift out the casting. Eight interactive layers in WebGPU and WebGL2.">
+<meta property="og:image" content="https://gamedevpl.github.io/fx-lab/thumbs/lava.jpg">
+<meta name="twitter:image" content="https://gamedevpl.github.io/fx-lab/thumbs/lava.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@plgamedev">
+<meta name="twitter:title" content="Molten Lava Playground — FX Lab">
+<meta name="twitter:description" content="Pour lava into an iron mould, cool it and lift out the casting. Eight interactive layers in WebGPU and WebGL2.">
+<link rel="modulepreload" href="../effects/lava/index.js">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="modulepreload" href="../src/app.js?v=122">
+<link rel="modulepreload" href="../src/catalog.js?v=53">
+<link rel="modulepreload" href="../src/icons.js?v=4">
+<link rel="stylesheet" href="../ask/ask.css">
+<link rel="stylesheet" href="../style.css?v=8">
+</head>
+<body>
+<main>
+  <canvas id="c" aria-label="Scoop, pour and cool molten lava"></canvas>
+
+  <header>
+    <div class="brand">
+      <button id="menuBtn" class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="siteMenu" aria-label="Menu">
+        <svg width="15" height="15" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="2" width="12" height="2" fill="currentColor"/>
+          <rect x="1" y="6" width="12" height="2" fill="currentColor"/>
+          <rect x="1" y="10" width="12" height="2" fill="currentColor"/>
+        </svg>
+      </button>
+      <h1>FX <em>LAB</em></h1>
+    </div>
+
+    <nav>
+      <button id="catalogBtn" class="fx-picker" type="button" aria-haspopup="dialog" aria-expanded="false">
+        <span class="fx-dot" id="pickerDot" aria-hidden="true"></span>
+        <span class="fx-name" id="pickerName">Lava Playground</span>
+        <span class="fx-count" id="pickerCount">13/46</span>
+        <span class="fx-caret" aria-hidden="true">▾</span>
+      </button>
+      <button id="lang" type="button" aria-label="Switch language">PL</button>
+    </nav>
+  </header>
+
+  <section class="stage" id="stage">
+    <div class="split-ui" id="splitUi" hidden>
+      <div class="split-tags" id="splitTags">
+        <span class="tag left" id="splitLeftTag"></span>
+        <span class="tag right" id="splitRightTag"></span>
+      </div>
+      <div class="split-hit" id="splitHit" role="slider" tabindex="0" aria-label="Split comparison position" aria-valuemin="8" aria-valuemax="92" aria-valuenow="50">
+        <div class="split-line"></div>
+        <div class="split-grip" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <article class="card" id="card">
+      <p class="kicker" id="kicker"></p>
+      <h2 id="stepTitle"></h2>
+      <p id="stepNote"></p>
+      <div class="row">
+        <button id="prev" type="button" aria-label="Previous">◀</button>
+        <span id="count">01 / 08</span>
+        <button id="next" type="button" aria-label="Next">▶</button>
+        <button id="splitBtn" type="button" aria-pressed="false">Split: OFF</button>
+        <button id="actionBtn" type="button" hidden></button>
+        <button id="pauseBtn" type="button">Pause</button>
+        <button id="resetBtn" type="button" title="Reset (R)">Reset</button>
+      </div>
+      <p class="hint" id="hintLine"></p>
+      <p class="film" id="filmLine"></p>
+    </article>
+  </section>
+
+  <footer>
+    <div class="chapters" id="stepsBar" role="tablist" aria-label="Layers"></div>
+  </footer>
+</main>
+
+<div class="catalog-backdrop" id="catalogModal" role="dialog" aria-modal="true" aria-labelledby="catalogTitle" hidden>
+  <div class="catalog-box">
+    <div class="catalog-head">
+      <div>
+        <h2 id="catalogTitle">Effects</h2>
+        <p id="catalogSub"></p>
+      </div>
+      <button id="catalogClose" class="catalog-close" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="catalog-filters" id="catalogFilters" hidden>
+      <input id="catalogSearch" type="search" autocomplete="off">
+      <div class="catalog-cats" id="catalogCats"></div>
+    </div>
+    <div class="catalog-grid" id="catalogGrid"></div>
+  </div>
+</div>
+
+<div id="nogl" hidden>
+  <b id="noglTitle">WebGL2 is required</b>
+  <p id="noglBody"></p>
+</div>
+
+<script type="module" src="../src/app.js?v=122"></script>
+<script type="module">
+if (!new URLSearchParams(location.search).has("director") && ("LanguageModel" in self || self.__fxLabModel)) {
+  import("../src/assistant.js?v=15").catch(() => {});
+}
+</script>
+</body>
+</html>
