@@ -8,6 +8,7 @@ const tones = {
   flow: [284, 162, 0.21, 0.038],
   scrape: [560, 249, 0.14, 0.026],
   steam: [4900, 1300, 0.51, 0.077],
+  crackle: [4800, 790, 0.087, 0.116],
   splash: [2340, 644, 0.151, 0.078],
   trickle: [1280, 920, 0.23, 0.051],
   wind: [690, 337, 0.33, 0.06],
@@ -74,7 +75,8 @@ export function createFoley(host) {
     filter.connect(pan);
     pan.connect(master);
     pan.connect(room);
-    function move() {
+    function move(position) {
+      if (position) [x, y, z] = position;
       const eye = view.eye,
         dx = x - eye[0],
         dy = y - eye[1],
@@ -119,12 +121,32 @@ export function createFoley(host) {
     low.frequency.value = 198;
     low.Q.value = 0.77;
     gain.gain.value = 0.145;
+    const jet = spatial(0, 0, 0),
+      noise = ctx.createBufferSource(),
+      band = ctx.createBiquadFilter(),
+      level = ctx.createGain();
+    noise.buffer = buf;
+    noise.loop = true;
+    band.type = "bandpass";
+    band.Q.value = 0.82;
+    level.gain.value = 0;
+    noise.connect(band);
+    band.connect(level);
+    level.connect(jet.filter);
+    noise.start(0, 1.43);
     src.connect(low);
     low.connect(gain);
     gain.connect(node.filter);
     src.start();
     return {
       move() {
+        const time = ctx.currentTime,
+          hiss = model.volume?.hiss;
+        const power = hiss ? hiss.level * Math.exp(-Math.max(0, model.time - hiss.time) * 7) : 0;
+        if (power > 0.001) jet.move(hiss.at);
+        band.frequency.setTargetAtTime(1650 + Math.min(2900, (hiss?.pressure || 0) * 1750), time, 0.036);
+        level.gain.setTargetAtTime(0.094 * power, time, 0.046);
+        gain.gain.setTargetAtTime(model.volume ? 0.145 * model.feed : 0.145, time, 0.12);
         node.move();
         low.frequency.setTargetAtTime(
           175 + model.wind * 58 + model.bubbles.length * 11,
@@ -133,6 +155,8 @@ export function createFoley(host) {
         );
       },
       stop() {
+        noise.stop();
+        jet.disconnect();
         src.stop();
         node.disconnect();
       },
@@ -163,7 +187,10 @@ export function createFoley(host) {
     const level = useSample ? { metal: 0.17, dip: 0.19, steam: 0.39 }[kind] : g;
     gain.connect(node.filter);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.001, level * energy), now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(0.001, level * energy),
+      now + (kind === "crackle" ? 0.002 : 0.012),
+    );
     gain.gain.setTargetAtTime(0.0001, now + duration * (useSample ? 0.51 : 0.07), duration * 0.17);
     const tonal = !useSample && ["bubble", "metal", "land"].includes(kind);
     const src = tonal ? ctx.createOscillator() : ctx.createBufferSource();
@@ -178,6 +205,10 @@ export function createFoley(host) {
         src.buffer = buf;
         out = ctx.createBiquadFilter();
         out.Q.value = 1.6;
+        if (kind === "crackle") {
+          out.type = "bandpass";
+          out.Q.value = 3.2;
+        }
         src.connect(out);
       }
       out.frequency.setValueAtTime(a * (0.84 + 0.22 * energy + 0.13 * Math.random()), now);

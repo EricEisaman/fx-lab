@@ -243,3 +243,19 @@ body:has(#catalogModal:not([hidden])) #lavaDesk {
     transform: translateY(-50%);
   }
 }
+.lavaActions:not([hidden]),
+.lavaToggles:not([hidden]) {
+  display: flex;
+  gap: 4px;
+  margin: 9px 0;
+}
+.lavaActions button,
+.lavaToggles button {
+  flex: 1;
+}
+.lavaDrawer [hidden] {
+  display: none;
+}
+.lavaDrawer button:focus-visible {
+  outline: 2px solid #69f5d9;
+}

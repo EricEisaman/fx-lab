@@ -530,12 +530,20 @@ void main(){
 
 // Apply the same basalt, HDR and water materials to the reconstructed
 // intersection. Neighbours across silhouettes must not bend the normal.
-export function fluidMaterial() {
+export function fluidMaterial(overlay = false) {
   return (
     uniforms(true) +
     math(noise, true) +
     `
 @group(0) @binding(1) var fluidTex:texture_2d<f32>;
+${
+  overlay
+    ? `
+@group(0) @binding(2) var underlying:texture_2d<f32>;
+@group(0) @binding(3) var opaqueDepth:texture_depth_2d;
+@group(0) @binding(4) var pathLength:texture_2d<f32>;`
+    : ""
+}
 @vertex fn full(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.-1.,0.,1.);
 }
@@ -558,11 +566,25 @@ fn deltaZ(xy:vec2i,axis:vec2i,z:f32)->f32{
  let wn=normalize(cross(du,dv));
  let isWater=s.y<0.;
  let m=select(vec4f(0.,max(.01,s.y),2.,0.),vec4f(6.,clamp((-1.-s.y)*.27,.025,.27),.83,0.),isWater);
- let uv=s.zw;
+ let uv=vec2f(s.z,select(s.w,0.,s.w>.74));
 ` +
     math(body, true) +
     `
- if(s.x<=.01){discard;}
+${
+  overlay
+    ? `
+ let previous=textureLoad(opaqueDepth,ij,0);
+ if(s.x<=.01||1.003-.033/z>=previous){
+   return OutPixel(textureLoad(underlying,ij,0),previous);
+ }`
+    : "if(s.x<=.01){discard;}"
+}
+ if(!isWater&&s.w>.74&&stage>=4.&&u.clock.w<.5){
+   let damage=sat(s.w-1.6);
+   let split=1.-smoothstep(.006,.052,abs(fbm(wp.xz*26.+vec2f(wp.y*4.))-.5));
+   let glow=vec3f(.46,.104,.026)*max(.12,s.y);
+   return OutPixel(vec4f(mix(result.xyz,glow,split*damage),1.),1.003-.033/z);
+ }
  if(!isWater&&stage<1.){
    let intensity=(.32+.68*sat(dot(view,n)))*(.48+.52*smoothstep(-.26,.06,wp.y));
    let grainColor=mix(vec3f(.09,.40,.56),vec3f(.73,.42,.13),smoothstep(.1,.45,wp.y));
@@ -571,7 +593,10 @@ fn deltaZ(xy:vec2i,axis:vec2i,z:f32)->f32{
  if(!isWater&&u.info.z>.5&&abs(wp.z-.02)<.04&&stage>2.&&u.clock.w<.5){
    return OutPixel(vec4f(sqrt(thermal(heat)*.18),1.),1.003-.033/z);
  }
- if(isWater&&u.clock.w<.5&&stage>0.){
+${
+  overlay
+    ? `
+ if(isWater&&u.clock.w<.5&&stage>0.&&stage!=3.){
    let rim=pow(1.-clamp(abs(dot(view,n)),0.,1.),2.);
    let reflected=reflect(-view,n);
    let fireSide=pow(sat(dot(reflected,normalize(vec3f(-.94,.04,-.24)))),4.);
@@ -579,8 +604,21 @@ fn deltaZ(xy:vec2i,axis:vec2i,z:f32)->f32{
    let spray=smoothstep(.15,.32,wp.y);
    let shade=result.xyz*mix(vec3f(.56,.59,.65),vec3f(.77,.95,1.),spray)
      +vec3f(.37,.13,.022)*fireSide+vec3f(.42,.52,.62)*gloss;
-   return OutPixel(vec4f(shade,.524+.208*rim),1.003-.033/z);
- }
+   let thickness=clamp(textureLoad(pathLength,ij,0).x,0.,.39);
+   let bend=refract(-view,n,.7519);
+   let delta=vec2f(dot(bend,u.right.xyz),-dot(bend,u.up.xyz));
+   let ray=clamp(ij+vec2i(delta*min(29.,thickness*u.info.y*.57/z)),vec2i(0),vec2i(u.info.xy)-1);
+   let safe=select(ij,ray,textureLoad(opaqueDepth,ray,0)>1.003-.033/z);
+   let behind=textureLoad(underlying,safe,0).xyz;
+   let transmission=exp(-thickness*vec3f(6.7,2.38,1.42));
+   let tint=vec3f(.033,.099,.127);
+   let refracted=sqrt(mix(tint*tint,behind*behind,transmission));
+   let fresnel=clamp(.19+.62*rim+.17*spray+.19*gloss,.18,.91);
+   let sheen=mix(refracted,shade,fresnel)+vec3f(.05,.085,.12)*smoothstep(.003,.04,thickness);
+   return OutPixel(vec4f(sheen,.89),1.003-.033/z);
+ }`
+    : ""
+}
  return OutPixel(result,1.003-.033/z);
 }`
   );

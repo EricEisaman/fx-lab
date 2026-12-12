@@ -596,3 +596,117 @@ test("GPU ledger detects lost grains, accounts for melted ice, and blocks liftin
   assert.equal(t.water.error, 1e-9);
   assert.equal(Math.round(t.balance.error * 1e9), -36000);
 });
+
+test("tilted jug runs dry, respects the free surface and refills only upright or on supply", async () => {
+  const { capacity, fillJug, tipJug, head } = await import("../docs/effects/lava/vessels.js");
+  const jug = { angle: 0.3 };
+  fillJug(jug);
+  assert.ok(capacity > 0.0102 && capacity < 0.0104);
+  assert.ok(head(capacity, 0.3).level < head(capacity, 0.3).edge);
+  assert.ok(head(capacity, 2).level > head(capacity, 2).edge);
+  let out = 0;
+  for (let i = 0; i < 320; i++) {
+    out += tipJug(jug, 1, true, 0, false);
+    assert.ok(jug.remaining >= 0);
+    assert.ok(Math.abs(out + jug.remaining - capacity) < 1e-12);
+  }
+  assert.equal(jug.remaining, 0);
+  assert.equal(tipJug(jug, 1, true, 0, false), 0);
+  for (let i = 0; i < 165; i++) tipJug(jug, 1, false, 0, false);
+  assert.equal(jug.remaining, capacity);
+  assert.ok(Math.abs(jug.added - capacity) < 1e-12);
+  for (let i = 0; i < 340; i++) tipJug(jug, 1, true, 0, true);
+  assert.ok(jug.dosed > capacity * 2);
+  assert.ok(Math.abs(jug.dosed + jug.remaining - jug.added - capacity) < 1e-12);
+});
+test("jug acceleration disturbs head, and the free surface settles when held still", async () => {
+  const { fillJug, tipJug } = await import("../docs/effects/lava/vessels.js");
+  const a = { angle: 1.55 },
+    b = { angle: 1.55 };
+  fillJug(a);
+  fillJug(b);
+  const still = tipJug(a, 0.52, true, 0, false),
+    moving = tipJug(b, 0.52, true, 2, false);
+  assert.notEqual(still, moving);
+  assert.ok(b.slosh > 0);
+  for (let i = 0; i < 200; i++) tipJug(b, 0.52, false, 0, false);
+  assert.ok(Math.abs(b.slosh) < 0.0001);
+});
+test("vessel points down toward the target and returns upright after pouring", async () => {
+  const { moveVessel } = await import("../docs/effects/lava/vessels.js");
+  const o = { glass: true, x: -0.4, y: 0.35, z: 0, r: 0.15, angle: 0, home: [-0.4, 0] };
+  const s = {
+    rx: 1,
+    rz: 0,
+    held: true,
+    handling: "tip",
+    direction: 90,
+    tilt: 1,
+    tx: 1.06,
+    tz: 0,
+    bath: createBath(),
+    vessels: [o],
+    dragging: o,
+  };
+  for (let i = 0; i < 142; i++) moveVessel(s, o);
+  assert.ok(o.axis[1] < -0.6 && o.axis[2] < -0.6 && Math.abs(o.axis[0]) < 1e-6);
+  assert.ok(Math.abs(Math.hypot(...o.axis) - 1) < 1e-8);
+  s.held = false;
+  for (let i = 0; i < 180; i++) moveVessel(s, o);
+  assert.ok(o.angle < 0.001 && !o.home && Math.hypot(o.x + 0.4, o.z) < 0.003);
+});
+test("signed liquid torque rotates the collider, a floating log settles above a stone", async () => {
+  const { integrateSpin, floatBody, extent, impulse, rotate } = await import("../docs/effects/lava/rigid.js");
+  const log = { wood: true, r: 0.097, y: 0, vy: 0, x: 0, z: 0 },
+    stone = { r: 0.097, y: 0, vy: 0, x: 0, z: 0 };
+  const report = new Uint32Array(7);
+  report[1] = -15000;
+  report[5] = 15000;
+  impulse(log, report, 0);
+  assert.ok(log.spin[1] > 0 && log.driftX < 0);
+  for (const o of [log, stone]) {
+    for (let i = 0; i < 480; i++) {
+      o.vy -= 9.81 / 60;
+      const floor = floatBody(o, 0);
+      o.y += o.vy / 60;
+      if (o.y < floor) {
+        o.y = floor;
+        o.vy = 0;
+      }
+      integrateSpin(o, false, true, true, 0, 0, 0);
+    }
+    assert.ok(Math.abs(Math.hypot(...o.q) - 1) < 1e-10);
+  }
+  assert.ok(log.y > 0 && log.immersion < 0.3 && stone.immersion === 1);
+  assert.ok(rotate(log.q, [1, 0, 0])[2] < 0);
+  assert.ok(Math.abs(stone.y - (-0.264 + stone.r)) < 1e-7);
+  assert.ok(Math.abs(extent({ ...log, q: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] }) - 0.19) < 1e-6);
+});
+test("quench audio uses the steam, impact and fracture positions reported by the solver", () => {
+  const events = [];
+  const s = createModel((...args) => events.push(args));
+  s.volume = { last: 0 };
+  s.feedback(
+    {
+      boiledML: 7,
+      steamAt: [1, 0.11, 0.21],
+      exchange: { pressure: 0.12 },
+      splash: [0.27, 0.33, 0.13],
+      impulse: 9,
+      damage: 5,
+      crackAt: [0.39, 0.24, 0.31],
+      landed: 0,
+    },
+    new Uint32Array(80),
+  );
+  assert.deepEqual(
+    events.map((a) => a.slice(0, 4)),
+    [
+      ["steam", 1, 0.11, 0.21],
+      ["splash", 0.27, 0.33, 0.13],
+      ["crackle", 0.39, 0.24, 0.31],
+    ],
+  );
+  assert.ok(events.every((e) => e[4] > 0 && e[4] <= 1));
+  assert.equal(s.volume.hiss.pressure, 0.12);
+});

@@ -11,10 +11,10 @@ scene and simulation. The audio engine reuses three existing sounds from the for
    sets the dose even while the ladle is travelling. Use **More → Tilt** for fine control.
 2. Select **Water**. Tap for a splash, then hold over one end and sweep
    along the casting. Compare the ends in **Thermal**. Use **More → Flow**
-   to change the rate. A low setting produces separate drops. At full flow
-   a quick tap dispenses about 0.18 L, a sustained pour reaches 2.25 L/s.
-   The jug has a continuous supply. The indicator shows the last dose or
-   the solid percentage when there is a casting.
+   to change the rate. A low setting produces separate drops. WebGPU starts
+   with 10.284 L in the jug. Release to refill it or turn on **Continuous
+   water** in **More**. The meter shows the remaining volume and casting
+   progress. WebGL2 keeps a continuous supply and shows the dose or progress.
 3. Select **Mould**. Once cool, tap to eject to the right or drag the casting
    onto the bank. **Tongs** can move it again.
 4. Select **Ladle**. Tap the pool to refill an empty bowl or reheat solidified
@@ -36,11 +36,19 @@ Open **More** on the tool rack. On narrow screens the toolbox icon is at the far
   its molten contents back. Move the vessel to a hot patch to reheat it.
   Try water before or after lava. A cold vessel holds water. Hot contents
   boil it and overflow falls outside the rim.
+- On WebGPU, select **Glass** or **Spare ladle**, then reopen **More**.
+  Choose **Dip** and hold in the lake. Release to raise the vessel. Choose
+  **Pour** and hold over the mould or the other vessel. Change **Direction**
+  and **Tilt** to redirect the stream. Release to return to the last position.
+  **Auto** restores placement and metered pouring. The main ladle also has
+  manual dip and pour modes. Watch the volume at the top of the screen.
 - Try **Ice** and **Wood** on a bright area. Ice cools its surroundings.
   Melting ice releases water. Aim the jug at burning wood to douse it.
   A hot surface can reignite it after it dries.
 - Use **Build up** to raise a dam, or create a shelf on the lake. **Carve**
   lowers the ground. Pour into the channel and watch the film cool on the bank.
+  On WebGPU, aim the **Lava inlet** with **Inlet angle**, raise a dam where
+  the jet lands, then open a gap. Toggle the inlet to stop recirculation.
 - **Stamp** impresses the site's mascot in a filled mould.
   Use **Core** to compare the hot interior and the cold skin. On WebGPU a
   casting needs more than 0.8 L, 97.5% solid volume and peak heat below 0.5.
@@ -69,7 +77,7 @@ layer isolates a rendering feature while the underlying solvers keep running.
 | Steam | Steam, sparks, hot-air refraction and smoke |
 | Playground | Full lighting from the bowl, falling melt, casting and bank deposits |
 
-## WebGPU 3D simulation (V4)
+## WebGPU 3D simulation (V5)
 
 The default backend runs the lake, casting, water, spills and contents of
 the ladle in one particle simulation. Use **More → Macro** over a tool, then
@@ -80,42 +88,58 @@ crust can still have liquid underneath it.
   ladle. All 37,364 lava grains carry 36 mL each. Scooping, pouring, casting
   and picking up a crust change the ownership of those same grains. Their
   total volume is 1,345.104 L including the initial 22.32 L in the ladle.
-  The painted feeder at the rear represents recirculation. A matching local
-  force stirs the pool without adding mass.
+  The inlet recirculates up to six hot grains per step from a submerged
+  intake. The adjustable vane changes the outlet velocity. The pump moves
+  grains directly to the inlet. Only the exposed jet is simulated.
 - `flip.js` scatters affine velocities onto a sparse hashed grid every 1/60 s.
   A 6.6 cm grid covers both liquids. Airborne, shore, vessel and water
   particles also sample a 3.3 cm grid. Each projection uses eight Jacobi
-  iterations. A temperature-dependent blend of FLIP and PIC updates the
+  iterations. The scatter weights momentum by density (2.6 to 1). The
+  pressure solver uses the harmonic mean of inverse density at shared faces.
+  Coarse melt volume supplies buoyancy and drag where the fine grid only
+  contains water. A temperature-dependent blend of FLIP and PIC updates the
   particles, with local viscosity, short-range cohesion and separation.
   A second spatial index handles contacts between grains. Signed-distance
   constraints cover vessels, rocks and moving tools. Three swept substeps
   handle thin walls. The terrain is a sampled height field.
+- `vessels.js` estimates head from 32 slices of a tilted jug, a damped
+  slosh term and the wetted portion of its mouth. This is a reduced model
+  inside the jug. Its outflow, both bowls and glass use 3D particles.
+  Moving vessel walls share the rendering pose. Surface wetting on glass
+  and contact with sloping rock approximate capillary adhesion and runoff.
 - Water uses 12,288 reusable slots. Settled droplets coalesce in pairs and
   preserve volume, weighted momentum and heat. A cold drop consumes heat
   before boiling. Vapour is deducted in microlitres and feeds local steam.
   Trace amounts below 20 µL count as evaporated. Counters separate supply,
   melted ice, airborne, contained, retained, evaporated and drained water.
 - The heat model uses relative enthalpy, a softened phase interval and a
-  heated deep reservoir. An extracted piece follows a rigid carrier until
-  fractured or remelted. Tools and rigid motion run on the CPU and use
-  sampled fluid level, heat and reaction impulses. The ladle has an assisted
-  intake and a metered lip. This is a game model with finite particle
-  resolution, approximate pressure, surface tension and phase changes.
-  The pressure solve uses volume-weighted velocities. Gas uses its own
-  buoyant advection field with no gas pressure feedback. It does not predict
-  real boiling rates, fracture stresses or thermodynamic equilibrium.
+  heated deep reservoir. Water and melt share a fixed-point contact energy
+  budget. Local vapour buildup insulates the interface and pushes nearby
+  grains. The steam pressure estimate decays on the bed grid. Hot and cold
+  solid grains accumulate damage from cooling and tool impacts.
+  `exchange.error` checks the paired transfers only. Reservoir heating,
+  losses to air and other heat sources are outside this check.
+- Extracted grains follow a rigid carrier until fractured or remelted.
+  `rigid.js` uses quaternion orientation, sampled liquid levels, approximate
+  displaced volume and fluid impulses including torque. The CPU integrates
+  tools and rigid motion. The primary ladle has an assisted intake and an
+  optional metered lip. The simulation has finite spatial resolution and
+  approximate surface tension, pressure and phase changes. It does not
+  predict physical boiling rates, fracture stresses or thermal equilibrium.
 - `liquid-render.js` builds depth from velocity-stretched particle splats,
   applies separable bilateral filtering and reconstructs normals. A second
-  surface pass blends water over the opaque scene when water is present.
+  surface pass refracts the opaque scene. A depth-clipped additive pass
+  estimates water thickness for absorption. Refraction uses screen-space
+  samples and cannot reconstruct objects off screen.
   `volume.js` advects smoke, steam and diffuse light through a 48 × 20 × 40
   volume. Depth limits scattering. Bloom uses six compute reductions.
 - Particle data, pressure and reconstructed surfaces stay on the GPU.
-  The command packet is 1,024 bytes per step. The ordinary animation loop
-  asynchronously samples 256 bytes plus 16 bytes per rigid object at most
+  The command packet is 1,792 bytes per step. The ordinary animation loop
+  asynchronously samples 320 bytes plus 28 bytes per rigid object at most
   once every six steps. It skips new reads while one is pending. The
   director also requests a sample at rendered checkpoints. The report
   includes `fluid.nodes`, `peakNodes`, `faults`, `rejectedDrops`, `mergedDrops`,
-  `balance` and `water` under `FXLAB.lava.getState().fluid`.
+  `balance`, `recirculated`, `exchange`, `cracks` and `water` under `FXLAB.lava.getState().fluid`.
   Volumes are in cubic metres. The UI load retains the original scale
   of 0–124. Atomic order can change individual droplet paths.
 
@@ -165,11 +189,17 @@ crust can still have liquid underneath it.
   Force a renderer with the buttons or `?renderer=webgl2` and
   `?renderer=webgpu`. A manual switch reloads the scene. The app falls
   back to WebGL2 if WebGPU is unavailable or the device is lost.
-- `audio.js` combines synthesized events with the existing ElevenLabs
+
+## Shared audio
+
+`audio.js` combines synthesized events with the existing ElevenLabs
   hammer, quench and surge files in `../volcano/sfx/`. Camera-space
   panners, terrain occlusion, a shared short impulse response and a limit
   of 22 simultaneous events keep these on the lesson bus. Sample loading
   starts on audio unlock. Synthesis remains available if a clip is missing.
+  On WebGPU the impact, fracture and boiling counters position the accents.
+  A filtered noise layer follows the boiling location, intensity and pressure.
+  The inlet ambience follows the recirculation control.
 
 ## Checks
 
@@ -192,10 +222,13 @@ touch input and check casting, layer changes, language and catalog navigation.
 Audio checks verify decoding and sample triggering. The instrumented WebGPU
 checkpoints enforce at most 24 draws, 40 dispatches, 8192 uploaded bytes,
 one submission, no CPU texture uploads and at most one counter read of
-608 bytes on a rendered one-step checkpoint. Catch-up frames can contain
+936 bytes on a rendered one-step checkpoint. Catch-up frames can contain
 more steps. The test separately reads the raw GPU particles outside these
 frames to check the inventory, the hot interior and lifted material. It
-also exercises two melting ice cubes and a sustained pour on the bank.
+also exercises ice melt, the finite jug, a sustained pour on the bank,
+glass transfer, dipping, recirculation, carving and pressure feedback.
+The depth distribution of cold grains and water guards against a jet
+punching through the pool and cooling the bottom first.
 The experiment script compares the two V3 local solvers.
 In a running lab, inspect
 `FXLAB.lava.getState()`, `getRendererInfo()` and `getPerfStats()` on that API.

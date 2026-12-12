@@ -1,3 +1,4 @@
+import { moveVessel } from "./vessels.js";
 import { STEP, clamp, key, mould, cavity } from "./bath.js";
 import { LIMIT, UNIT } from "./particles.js";
 
@@ -31,6 +32,8 @@ export function workshop(s, particle, voice, flare, puff, rand) {
     z,
     y: 0,
     glass,
+    axis: [0, 1, 0],
+    angle: 0,
     water: 0,
     count: 0,
     heat: 0,
@@ -52,6 +55,10 @@ export function workshop(s, particle, voice, flare, puff, rand) {
       s.vessels.push(o);
     }
     s.dragging = o;
+    if (s.volume && o.y) {
+      o.home = s.handling === "tip" ? o.home || [o.x, o.z] : s.handling === "place" ? [x, z] : null;
+      return;
+    }
     o.x = x;
     o.z = z;
     o.y = b.height(x, z) + (o.glass ? 0.35 : 0.23);
@@ -144,11 +151,14 @@ export function workshop(s, particle, voice, flare, puff, rand) {
   }
   function tick(active, vx, vz) {
     for (const o of s.vessels) {
-      if (o === s.dragging && s.held) {
-        o.x = s.tx;
-        o.z = s.tz;
+      if (s.volume) moveVessel(s, o);
+      else {
+        if (o === s.dragging && s.held) {
+          o.x = s.tx;
+          o.z = s.tz;
+        }
+        o.y = b.height(o.x, o.z) + (o.glass ? 0.35 : 0.23);
       }
-      o.y = b.height(o.x, o.z) + (o.glass ? 0.35 : 0.23);
       o.heat = Math.max(0, o.heat - STEP * (o.glass ? 0.025 : 0.037));
       if (b.wet[key(o.x, o.z)]) o.heat += (b.T[key(o.x, o.z)] - o.heat) * 0.018;
     }

@@ -166,7 +166,10 @@ try {
       "(" +
       watchGPU
         .toString()
-        .replace("window.inspectGPU=", "window.readGrains=()=>copy('lava-particles');window.inspectGPU=") +
+        .replace(
+          "window.inspectGPU=",
+          "window.readGrains=()=>copy('lava-particles');window.readBed=()=>copy('lava-floor');window.inspectGPU=",
+        ) +
       ")()",
   });
   await call("Page.navigate", {
@@ -194,23 +197,25 @@ try {
   async function checkGrains() {
     const sample = await evaluate(`(async()=>{
       const f=new Float32Array(await readGrains()), stats=l.getState().fluid
-      const result={lava:0,liquid:0,held:0,lifted:0,deep:0,hot:0,cold:0,stats}
+      const result={lava:0,liquid:0,held:0,lifted:0,deep:0,hot:0,cold:0,bottomWater:0,bottomCrust:0,stats}
       if(!f.every(Number.isFinite))throw Error("Nonfinite particle")
       for(let i=0;i<f.length;i+=24){
         if(!f[i+7])continue
         const tag=f[i+23],y=f[i+1]
-        if(tag===3){result.liquid+=Math.round(f[i+7]*1000);continue}
+        if(tag===3){if(y<-.2)result.bottomWater++;result.liquid+=Math.round(f[i+7]*1000);continue}
         result.lava+=f[i+7]
         if(tag===1)result.held++
         if(tag>=10)result.lifted++
         if(y<-.12){result.deep++;if(f[i+3]>.65)result.hot++}
         if(y>-.10&&f[i+3]<.46)result.cold++
+        if(y<-.20&&f[i+3]<.46)result.bottomCrust++
       }
       return result
     })()`);
     const { stats } = sample;
     assert.equal(sample.lava, 37364 * 36);
     assert.equal(stats.balance.error, 0);
+    assert.equal(stats.exchange.error, 0);
     assert.equal(stats.faults + stats.rejectedDrops, 0);
     assert.equal(sample.lifted, stats.lifted);
     assert.equal(sample.held, stats.held);
@@ -234,11 +239,12 @@ try {
       assert.ok(counters.drawCalls <= 24 && counters.computeDispatches <= 40);
       assert.equal(counters.computeDispatches, stats.computeDispatches);
       assert.equal(counters.readbacks, stats.readbacks);
-      assert.ok(counters.readbacks <= 1 && stats.readbackBytes <= (256 + 22 * 16) * counters.readbacks);
+      assert.ok(counters.readbacks <= 1 && stats.readbackBytes <= (320 + 22 * 28) * counters.readbacks);
       const state = await evaluate("l.getState().fluid");
       assert.equal(state.faults + state.rejectedDrops, 0);
       assert.equal(state.balance.error, 0);
       assert.equal(state.water.error, 0);
+      assert.equal(state.exchange.error, 0);
       assert.equal(counters.submissions, 1);
       assert.equal(stats.submissions, counters.submissions);
     }
@@ -408,7 +414,16 @@ try {
     await evaluate("d.resetEffect();d.setHud(false);l.selectTool('water');d.pointerDown(-.21,0);run(105)");
     await snap("quench");
     const cold = await checkGrains();
-    assert.ok(cold.cold > 40);
+    console.log("Quench", cold.cold, cold.bottomCrust, cold.bottomWater, cold.stats.exchange);
+    assert.ok(cold.cold > 100 && cold.bottomCrust < cold.cold * 0.12);
+    assert.ok(
+      cold.bottomWater < cold.stats.waterParticles * 0.04,
+      "a surface jet must not tunnel to the bottom",
+    );
+    assert.ok(
+      cold.stats.exchange.contacts > 0 && cold.stats.exchange.out > 0 && cold.stats.exchange.pressure > 0,
+    );
+    assert.ok(cold.stats.cracks > 0);
     await evaluate("d.pointerUp();l.selectTool('tongs');d.pointerDown(-.21,0);run(22)");
     await snap("crust");
     assert.ok((await checkGrains()).lifted > 10);
@@ -424,17 +439,80 @@ try {
       assert.equal(burst[key], actual[key], key);
     assert.equal(actual.textureWrites, 0);
     await evaluate(
-      "d.pointerUp();d.resetEffect();l.selectTool('ice');d.pointerDown(-.31,.1);d.pointerUp();d.pointerDown(0,0);d.pointerUp();run(76)",
+      "d.pointerUp();d.resetEffect();l.selectTool('ice');d.pointerDown(-.31,.1);d.pointerUp();d.pointerDown(0,0);d.pointerUp();run(102)",
     );
     await snap("melt");
     const melt = (await checkGrains()).stats.water;
     assert.ok(!melt.supplied && melt.melted > 0.0024 && melt.evaporated > 0.0001);
-    await evaluate("d.resetEffect();l.selectTool('water');d.pointerDown(.62,-.23);run(1120)");
+    await evaluate(
+      "d.resetEffect();l.selectTool('water');l.setOption('continuous',true);d.pointerDown(.62,-.23);run(1120)",
+    );
     await snap("runoff");
     const wet = (await checkGrains()).stats;
     assert.ok(wet.water.supplied > 0.04 && wet.water.retained > 0.025 && wet.mergedDrops > 3000);
     console.log("Continuous stream", wet.water, wet.peakNodes, wet.rejectedDrops);
-    await evaluate("d.pointerUp()");
+    await evaluate(
+      "d.pointerUp();d.resetEffect();d.setHud(false);l.selectTool('glass');d.pointerDown(-.19,0);d.pointerUp();l.selectTool('ladle');d.pointerDown(-.19,0);d.pointerUp();run(138)",
+    );
+    const glass = await evaluate("l.getState().vessels[0]");
+    assert.ok(glass.count > 80);
+    await evaluate("l.selectTool('glass');l.setOption('handling','tip');d.pointerDown(.433,-.025);run(75)");
+    await snap("tilted");
+    const tilted = await evaluate("l.getState().vessels[0]");
+    assert.ok(tilted.angle > 1.5 && tilted.axis[1] < 0);
+    await evaluate("run(90)");
+    const after = await evaluate("l.getState()");
+    console.log("Glass to mould (L)", glass.count * 0.18, after.mould.volume * 1000);
+    assert.ok(after.mould.volume > glass.count * 0.00018 * 0.75 && after.vessels[0].count < 4);
+    await checkGrains();
+    await evaluate("d.pointerUp();run(124)");
+    const rest = await evaluate("l.getState().vessels[0]");
+    assert.ok(rest.angle < 0.001 && Math.hypot(rest.x - glass.x, rest.z - glass.z) < 0.004);
+    await evaluate(
+      "d.resetEffect();l.selectTool('glass');l.setOption('handling','dip');d.pointerDown(-.19,0);run(94)",
+    );
+    const dipped = await evaluate("l.getState().vessels[0]");
+    assert.ok(
+      dipped.angle > 1 && dipped.y - 0.34 * dipped.axis[1] - dipped.r * Math.sin(dipped.angle) >= -0.2641,
+    );
+    await evaluate("d.pointerUp();run(80)");
+    const scoop = await evaluate("l.getState().vessels[0]");
+    assert.ok(scoop.count > 20 && scoop.angle < 0.01 && scoop.y > 0.3);
+    await checkGrains();
+    await evaluate("d.resetEffect();l.setOption('sluice',1);run(30)");
+    const inlet = async () =>
+      evaluate(`(async()=>{
+      const f=new Float32Array(await readGrains())
+      let vx=0,n=0
+      for(let i=0;i<f.length;i+=24)if(f[i+23]===4&&f[i+1]>.33){vx+=f[i+4];n++}
+      return vx/n
+    })()`);
+    assert.ok((await inlet()) > 1);
+    const total = await evaluate("l.getState().fluid.recirculated");
+    assert.ok(total > 0);
+    await evaluate("l.setOption('feed',0);l.selectTool('dam');d.pointerDown(-.23,-.15);run(66)");
+    await snap("dam");
+    const bed = async () =>
+      evaluate(`(async()=>{
+       const f=new Float32Array(await readBed()),{x,z}=l.getState()
+       return f[(Math.round(z*20+40)*97+Math.round(x*20+48))*4]
+    })()`);
+    assert.ok((await bed()) > 0.27);
+    await evaluate("d.pointerUp();l.selectTool('channel');d.pointerDown(-.23,-.15);run(75)");
+    assert.ok((await bed()) < -0.12);
+    assert.equal(await evaluate("l.getState().fluid.recirculated"), total);
+    await evaluate("d.pointerUp();l.setOption('feed',1);l.setOption('sluice',-1);run(34)");
+    assert.ok((await inlet()) < -1);
+    await checkGrains();
+    await evaluate("d.resetEffect();l.selectTool('water');d.pointerDown(-.21,0);run(295)");
+    const empty = await evaluate("l.getState().water");
+    assert.equal(empty.jug, 0);
+    assert.equal(empty.refilled, 0);
+    assert.ok(Math.abs(empty.dispensed - empty.supplied) < 1e-9 && empty.supplied > 0.01);
+    await evaluate("d.pointerUp();run(160)");
+    const full = await evaluate("l.getState().water");
+    assert.ok(Math.abs(full.jug - empty.dispensed) < 1e-9 && Math.abs(full.supplied - empty.supplied) < 1e-9);
+    await checkGrains();
   }
   await size(390, 844, true);
   await evaluate("d.resetEffect();d.setHud(true);d.setStep(7);d.setSplit(false);run(28)");
@@ -442,6 +520,12 @@ try {
   await evaluate("pickTool(9)");
   await snap("drawer");
   assert.equal(await evaluate("document.querySelectorAll('.lavaChoices button').length"), 11);
+  assert.equal(await evaluate("!document.querySelector('.lavaActions').hidden"), gpu);
+  if (gpu) {
+    await evaluate("document.querySelectorAll('.lavaActions button')[1].click()");
+    assert.equal(await evaluate("l.getState().handling"), "tip");
+    await evaluate("document.querySelector('.lavaActions button').click()");
+  }
   await evaluate("document.querySelector('.lavaChoices button').click()");
   assert.equal(await evaluate("l.getState().tool"), "receiver");
   await evaluate("pickTool(0)");

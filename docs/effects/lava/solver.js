@@ -1,10 +1,11 @@
+import { impulse } from "./rigid.js";
 import { createBath, key, N, clamp } from "./bath.js";
 import { SLOTS, GRAIN, WATER, ITERATIONS, HEADER, kernel, contact } from "./flip.js";
 import { makeLiquidRender } from "./liquid-render.js";
 
 const stride = 24,
   grain = GRAIN * 1e-6,
-  commandBytes = 1024,
+  commandBytes = 1792,
   frameBatch = 3;
 export function seedFluid() {
   const b = createBath(),
@@ -84,6 +85,18 @@ export function telemetry(a, n, total = a) {
   });
   return {
     balance,
+    exchange: {
+      out: a[64] || 0,
+      in: a[65] || 0,
+      error: (a[64] || 0) - (a[65] || 0),
+      contacts: a[67] || 0,
+      pressure: (a[66] || 0) / 1800,
+    },
+    splash: a[73] ? [74, 75, 76].map((i) => a[i] / a[73] - 3) : null,
+    impulse: (a[73] || 0) * 0.001,
+    cracks: a[77] || 0,
+    damage: a[68] || 0,
+    crackAt: a[68] ? [69, 70, 71].map((i) => (a[i] / a[68]) * 0.0001 - 3) : null,
     steamAt,
     lights,
     tick: a[40],
@@ -91,6 +104,7 @@ export function telemetry(a, n, total = a) {
     lavaParticles: n,
     waterParticles: a[12],
     mergedDrops: a[41],
+    recirculated: a[32] * grain,
     nodes: a[0],
     peakNodes: a[39],
     faults: a[44],
@@ -144,13 +158,13 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     (count + WATER) * stride * 4,
     B.STORAGE | (diagnostics ? B.COPY_SRC : 0),
   );
-  const floor = allocate("floor", bed.byteLength);
+  const floor = allocate("floor", bed.byteLength, B.STORAGE | (diagnostics ? B.COPY_SRC : 0));
   const initial = allocate("seed", seed.byteLength, B.COPY_SRC, seed);
   const base = allocate("base", bed.byteLength, B.COPY_SRC, bed);
   const bins = allocate("scatter", (SLOTS + 1) * 32);
   const neighbours = allocate("neighbours", (count + WATER) * 48);
   const grid = allocate("pressure", (SLOTS + 1) * 80);
-  const report = allocate("counters", (HEADER + SLOTS) * 4, B.STORAGE | B.COPY_SRC);
+  const report = allocate("counters", (HEADER + SLOTS + count + WATER + N) * 4, B.STORAGE | B.COPY_SRC);
   const summary = allocate("sample", HEADER * 4, B.COPY_DST | B.MAP_READ);
   const uniforms = allocate("commands", commandBytes * frameBatch, B.UNIFORM);
   const layout = device.createBindGroupLayout({
@@ -172,6 +186,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
   for (const entryPoint of [
     "prepare",
     "scatter",
+    "exchange",
     "predict",
     "divergence",
     "evenPass",
@@ -186,7 +201,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     });
   }
   const display = await makeLiquidRender(device, module, group, params, points, count + WATER);
-  const controls = new Float32Array(frameBatch * 256);
+  const controls = new Float32Array((frameBatch * commandBytes) / 4);
   let hasWater = false,
     pending = 0,
     reset = true,
@@ -227,12 +242,12 @@ export async function makeSolver(device, module, group, params, field, s, diagno
       nextId: 10,
       contact: s.feedback,
       last: 0,
-      water: 0,
+      rounding: 0,
     };
   }
   function command() {
     if (pending === frameBatch) flush();
-    const frame = controls.subarray(256 * pending, 256 * (pending + 1));
+    const frame = controls.subarray((commandBytes / 4) * pending, (commandBytes / 4) * (pending + 1));
     frame.fill(0);
     pending++;
     const put = (i, ...a) => frame.set(a, i * 4);
@@ -245,16 +260,27 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     put(3, s.rx, s.rz, +(s.tool === "ladle"), m.discharge);
     const active = s.held || s.latch > 0 || action;
     const tool = active ? { rod: 1, bellows: 2, dam: 3, channel: 4, break: 5, stamp: 6 }[s.tool] || 0 : 0;
-    put(4, s.x, s.y, s.z, tool);
+    if (action?.kind === 3) put(4, action.x, action.y, action.z, tool);
+    else put(4, s.x, s.y, s.z, tool);
     put(5, m.vx || 0, 0, m.vz || 0, m.intake);
     const inlet = s.water.jet.pop();
     if (inlet || m.ice.size) hasWater = true;
     if (inlet) {
-      const uL = Math.round(inlet.amount * 1e9);
+      const exact = inlet.amount * 1e9 + m.rounding;
+      const uL = Math.round(exact);
+      m.rounding = exact - uL;
       put(6, inlet.x, inlet.y, inlet.z, uL);
       put(7, inlet.vx, inlet.vy, inlet.vz, Math.ceil(uL / 2900));
     }
-    for (const [i, o] of s.vessels.entries()) put(8 + i, o.x, o.y, o.z, o.r);
+    for (const [i, o] of s.vessels.entries()) {
+      put(8 + i, o.x, o.y, o.z, o.r);
+      put(64 + i, ...o.axis, o.angle);
+      put(66 + i, ...(o.oldCenter || [o.x, o.y, o.z]), o.r);
+      put(68 + i, ...(o.oldAxis || o.axis), 0);
+      o.oldAxis = o.axis.slice();
+      o.oldCenter = [o.x, o.y, o.z];
+    }
+    put(76, s.feed, +(s.handling !== "place"), s.direction, s.sluice);
     if (action) put(10, action.x, action.y, action.z, action.id);
     put(11, ...prior, c.stopAt * 5);
     prior = [c.vx, c.vy, c.vz];
@@ -268,6 +294,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     }
     put(13, 0, 0, 0, meltCount);
     for (const [j, o] of s.stones.entries()) {
+      put(80 + j, ...(o.q || [0, 0, 0, 1]));
       put(14 + j * 2, o.x, o.y, o.z, o.cast ? -o.r : o.r);
       const prev = o.prev || [o.x, o.y, o.z];
       put(
@@ -301,17 +328,11 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     }
     for (const [i, o] of sampledStones.entries()) {
       if (o.wood && (a[18] >>> i) & 1) o.soaked = 1;
-      const offset = 64 + 4 * i;
+      const offset = 80 + 7 * i;
       const h = a[offset];
       o.level = h ? (h >>> 16) * 0.0001 - 0.405 : undefined;
       o.contactHeat = h ? (h & 65535) * 0.0001 : undefined;
-      if (!o.binding && o !== s.grab && h) {
-        const mass = Math.max(0.15, o.r ** 3 * (o.wood ? 4900 : o.ice ? 7200 : 12200));
-        const kick = (j) => clamp(((a[offset + j] | 0) * 1e-5) / mass, -0.35, 0.35);
-        o.driftX = (o.driftX || 0) + kick(1);
-        o.vy += Math.max(0, kick(2));
-        o.driftZ = (o.driftZ || 0) + kick(3);
-      }
+      if (o !== s.grab && h) impulse(o, a, offset);
       if (o.binding && !((a[50] >>> i) & 1)) {
         const index = s.stones.indexOf(o);
         if (index >= 0) s.stones.splice(index, 1);
@@ -341,7 +362,8 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     for (let f = 0; f < frames; f++) {
       enc.clearBuffer(bins);
       enc.clearBuffer(report, 0, 32 * 4);
-      enc.clearBuffer(report, 45 * 4, (HEADER - 45) * 4);
+      enc.clearBuffer(report, 45 * 4, (77 - 45) * 4);
+      enc.clearBuffer(report, 80 * 4, (HEADER - 80) * 4);
       const pass = enc.beginComputePass();
       function run(name, n) {
         pass.setPipeline(pipes[name]);
@@ -351,6 +373,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
       }
       run("prepare", WATER);
       run("scatter", count + WATER);
+      if (hasWater) run("exchange", WATER);
       run("predict", SLOTS);
       run("divergence", SLOTS);
       for (let j = 0; j < ITERATIONS; j++) run(j % 2 ? "oddPass" : "evenPass", SLOTS);
@@ -362,7 +385,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     pending = 0;
     // The director samples only rendered checkpoints, after all catch-up batches.
     const sample = !reading && (diagnostics ? force : tick - lastSample >= 6);
-    const readbackBytes = sample ? 256 + stagedStones.length * 16 : 0;
+    const readbackBytes = sample ? 320 + stagedStones.length * 28 : 0;
     if (sample) {
       enc.copyBufferToBuffer(report, 0, summary, 0, readbackBytes);
       lastSample = tick;
@@ -412,7 +435,7 @@ export async function makeSolver(device, module, group, params, field, s, diagno
     // after the backlog only when it explicitly asks for a checkpoint.
     if (diagnostics && tick !== api.tick && tick) {
       const enc = device.createCommandEncoder();
-      const readbackBytes = 256 + stagedStones.length * 16;
+      const readbackBytes = 320 + stagedStones.length * 28;
       enc.copyBufferToBuffer(report, 0, summary, 0, readbackBytes);
       device.queue.submit([enc.finish()]);
       submitted({ readbacks: 1, readbackBytes });

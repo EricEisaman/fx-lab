@@ -1,5 +1,5 @@
 import { tools } from "./model.js";
-import { LIMIT } from "./particles.js";
+import { LIMIT, UNIT } from "./particles.js";
 
 const labels = [
   ["Ladle", "Chochla", "M3 13Q9 11 15 13Q9 24 3 13ZM14 13L21 4M6 9Q4 7 7 5M10 10Q8 8 11 6"],
@@ -85,6 +85,50 @@ export function panel(s) {
   label.append(desc, slider);
   const meter = document.createElement("output");
   drawer.append(controls, label, meter);
+  const liquid = document.createElement("div");
+  liquid.className = "lavaActions";
+  const modes = [
+    ["place", "Auto", "Auto"],
+    ["tip", "Pour", "Przelej"],
+    ["dip", "Dip", "Zanurz"],
+  ];
+  const actions = modes.map(([id]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.onclick = () => option("handling", id);
+    liquid.append(button);
+    return button;
+  });
+  const tap = document.createElement("button"),
+    feed = document.createElement("button");
+  tap.type = feed.type = "button";
+  tap.onclick = () => option("continuous", !s.continuous);
+  feed.onclick = () => option("feed", 1 - s.feed);
+  const direction = document.createElement("input"),
+    dirTitle = document.createElement("span"),
+    dirLabel = document.createElement("label");
+  direction.type = "range";
+  direction.min = "-180";
+  direction.max = "180";
+  direction.step = "5";
+  direction.oninput = () => option("direction", Number(direction.value));
+  dirLabel.append(dirTitle, direction);
+  drawer.insertBefore(liquid, label);
+  drawer.insertBefore(dirLabel, meter);
+  const toggles = document.createElement("div");
+  toggles.className = "lavaToggles";
+  toggles.append(tap, feed);
+  drawer.insertBefore(toggles, meter);
+  const chute = document.createElement("label"),
+    name = document.createElement("span"),
+    deflect = document.createElement("input");
+  deflect.type = "range";
+  deflect.min = "-100";
+  deflect.max = "100";
+  deflect.step = "5";
+  deflect.oninput = () => option("sluice", Number(deflect.value) / 100);
+  chute.append(name, deflect);
+  drawer.insertBefore(chute, meter);
   el.append(drawer);
   const choices = items.map(([id]) => {
     const b = document.createElement("button");
@@ -102,7 +146,14 @@ export function panel(s) {
   const dial = () => (s.tool === "tongs" ? "grip" : s.tool === "water" ? "rate" : "tilt");
   slider.oninput = () => option(dial(), Number(slider.value) / 100);
   function option(key, value) {
-    if (["tilt", "grip", "rate"].includes(key) && Number.isFinite(value))
+    if (s.volume && key === "handling" && modes.some((m) => m[0] === value)) s.handling = value;
+    else if (s.volume && key === "direction" && Number.isFinite(value))
+      s.direction = Math.max(-180, Math.min(180, value));
+    else if (s.volume && key === "sluice" && Number.isFinite(value))
+      s.sluice = Math.min(1, Math.max(-1, value));
+    else if (s.volume && key === "continuous") s.continuous = !!value;
+    else if (s.volume && key === "feed" && Number.isFinite(value)) s.feed = Math.min(1, Math.max(0, value));
+    else if (["tilt", "grip", "rate"].includes(key) && Number.isFinite(value))
       s[key] = Math.max(0.05, Math.min(1, value));
     else if (["hands", "macro", "cut"].includes(key)) {
       if (key === "macro") s.focus = value ? [s.x, s.y + 0.15, s.z] : null;
@@ -167,17 +218,27 @@ export function panel(s) {
       if (cast.ready) hint = "lift";
       else if (pct > 10) hint = "sweep";
     }
+    const vessel = s.volume && ["ladle", "glass", "receiver"].includes(s.tool);
     const id = tools.indexOf(s.tool);
-    const val =
-      s.tool === "water" && s.water.jug.dose > 0
-        ? (s.water.jug.dose * 1000).toFixed(2).replace(".", lang ? "," : ".") + (lang ? " l" : " L")
-        : s.tool === "ladle"
-          ? Math.round((100 * c.count) / LIMIT) + "%"
-          : id < 8
-            ? labels[id][lang]
-            : items[id - 8][1 + lang];
+    const secondary = vessel && s.tool !== "ladle" && s.vessels.find((o) => o.glass === (s.tool === "glass"));
+    const val = secondary
+      ? ((secondary.count * UNIT + secondary.water) * 1000).toFixed(1).replace(".", lang ? "," : ".") + " L"
+      : s.volume && s.tool === "water" && !s.continuous
+        ? (s.water.jug.remaining * 1000).toFixed(1).replace(".", lang ? "," : ".") + " L"
+        : s.tool === "water" && s.water.jug.dose > 0
+          ? (s.water.jug.dose * 1000).toFixed(2).replace(".", lang ? "," : ".") + (lang ? " l" : " L")
+          : s.tool === "ladle"
+            ? Math.round((100 * c.count) / LIMIT) + "%"
+            : id < 8
+              ? labels[id][lang]
+              : items[id - 8][1 + lang];
     const changed = [
       val,
+      s.handling,
+      s.direction,
+      s.feed,
+      s.sluice,
+      s.continuous,
       hint,
       s.tool,
       s.slow,
@@ -194,10 +255,32 @@ export function panel(s) {
     prev = changed;
     level.textContent =
       cast.volume > 0.0002 && ["mould", "water"].includes(s.tool)
-        ? pct + "% " + (lang ? "zastygło" : "solid")
+        ? (s.volume && s.tool === "water" && !s.continuous ? val + " · " : "") +
+          pct +
+          "% " +
+          (lang ? "zastygło" : "solid")
         : val;
     buttons[9].setAttribute("aria-expanded", String(!drawer.hidden));
     if (!drawer.hidden) {
+      liquid.hidden = !vessel;
+      dirLabel.hidden = !vessel || s.tool === "ladle";
+      toggles.hidden = !s.volume;
+      actions.forEach((b, i) => {
+        b.textContent = modes[i][lang + 1];
+        b.setAttribute("aria-pressed", String(s.handling === modes[i][0]));
+      });
+      tap.textContent = ["Continuous water", "Stały dopływ wody"][lang];
+      tap.setAttribute("aria-pressed", String(s.continuous));
+      feed.textContent = ["Lava inlet", "Dopływ lawy"][lang];
+      feed.setAttribute("aria-pressed", String(s.feed > 0));
+      chute.hidden = !s.volume || !s.feed;
+      deflect.value = String(s.sluice * 100);
+      name.textContent =
+        ["Inlet angle ", "Kąt dopływu "][lang] +
+        Math.round((Math.atan2(1.6 * s.sluice, 0.82) * 180) / Math.PI) +
+        "°";
+      direction.value = s.direction;
+      dirTitle.textContent = ["Direction ", "Kierunek "][lang] + s.direction + "°";
       choices.forEach((b, i) =>
         b.setAttribute(
           "aria-pressed",
@@ -220,7 +303,16 @@ export function panel(s) {
         "% " +
         (lang ? "stałe" : "solid");
     }
-    tip.textContent = hints[hint][lang];
+    tip.textContent =
+      vessel && s.handling === "tip"
+        ? ["Hold over destination to tilt · Release to stop", "Przytrzymaj nad celem, aby przelać"][lang]
+        : vessel && s.handling === "dip"
+          ? ["Hold to submerge · Release to raise", "Przytrzymaj, by zanurzyć · Puść, by podnieść"][lang]
+          : s.volume && s.tool === "water" && s.water.jug.remaining < 0.00015
+            ? ["Release to refill", "Puść, żeby napełnić dzbanek"][lang]
+            : s.volume && ["glass", "receiver"].includes(s.tool)
+              ? ["Drag to move · More → Pour or Dip", "Przesuń · Więcej → Przelej lub Zanurz"][lang]
+              : hints[hint][lang];
     buttons.forEach((b, i) =>
       b.setAttribute(
         "aria-pressed",

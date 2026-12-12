@@ -1,3 +1,4 @@
+import { integrateSpin, floatBody, extent } from "./rigid.js";
 import { createWater } from "./water.js";
 import { createBath, STEP, clamp, key, wx, wz, mould, DX } from "./bath.js";
 import { createParticles, LIMIT, UNIT } from "./particles.js";
@@ -34,9 +35,16 @@ export function createModel(sound = () => {}, method = "apic") {
     if (data.landed > g.last) voice("land", ...data.lights[0].slice(0, 3), 0.6);
     g.last = data.landed;
     if (a[26] > 0 && state.mode === "dip") voice("dip", state.x, state.y, state.z, 0.65);
-    if (data.water.retained > g.water && state.tool === "water" && data.boiledML < 1)
-      voice("splash", state.x, state.y, state.z, 0.6);
-    g.water = data.water.retained;
+    if (data.splash) voice("splash", ...data.splash, 0.16 + 0.78 * clamp(Math.sqrt(data.impulse / 26)));
+    if (data.damage && data.crackAt)
+      voice("crackle", ...data.crackAt, 0.34 + 0.63 * clamp(Math.sqrt(data.damage / 12)));
+    if (data.boiledML > 0)
+      g.hiss = {
+        at: data.steamAt,
+        time: state.time,
+        level: clamp(Math.sqrt(data.boiledML / 17)),
+        pressure: data.exchange.pressure,
+      };
   };
   function voice(kind, x, y, z, energy = 1) {
     if (state.time - (last[kind] ?? -9) < (kind === "steam" ? 0.095 : 0.068)) return;
@@ -104,6 +112,11 @@ export function createModel(sound = () => {}, method = "apic") {
       slow: false,
       tilt: 1,
       grip: 0.75,
+      handling: "place",
+      direction: 0,
+      continuous: false,
+      feed: 1,
+      sluice: 0,
       macro: false,
       cut: false,
       hands: false,
@@ -171,7 +184,13 @@ export function createModel(sound = () => {}, method = "apic") {
     if (t === "ladle") {
       state.startCount = cup.count;
       cup.stopAt = 0;
-      state.mode = cup.count && cup.heat > 0.255 ? "pour" : "dip";
+      state.mode = sManual(state)
+        ? state.handling === "tip"
+          ? "pour"
+          : "dip"
+        : cup.count && cup.heat > 0.255
+          ? "pour"
+          : "dip";
     } else if (t === "stone") {
       stones.push({ x: state.tx, y: 0.96, z: state.tz, vy: 0, r: 0.072 + 0.068 * rand(), heat: 0, age: 0 });
     } else if (t === "mould") {
@@ -235,7 +254,11 @@ export function createModel(sound = () => {}, method = "apic") {
       voice("metal", x, 0.24, z);
     }
   }
+  function sManual(s) {
+    return !!s.volume && s.tool === "ladle" && s.handling !== "place";
+  }
   function release(cancel = false) {
+    if (sManual(state)) cancel = true;
     if (state.tool === "water" && (state.held || cancel)) state.water.release(cancel);
     if (state.held && state.age < 0.2 && !cancel) {
       if (state.mode === "dip") state.latch = 1.2;
@@ -290,7 +313,11 @@ export function createModel(sound = () => {}, method = "apic") {
         s.latch = 0;
       }
     }
-    const wantAngle = down ? 0 : pour && aligned ? 0.43 + (s.volume ? 1.46 : 0.84) * s.tilt : 0.115;
+    const wantAngle = down
+      ? 0
+      : pour && aligned
+        ? 0.43 + (s.volume ? (sManual(s) ? 2.0 : 1.46) : 0.84) * s.tilt
+        : 0.115;
     cup.angle += (wantAngle - cup.angle) * 0.16;
     cup.rx = s.rx;
     cup.rz = s.rz;
@@ -321,7 +348,7 @@ export function createModel(sound = () => {}, method = "apic") {
         : receiver && dipping && aligned && cup.y < receiver.y + 0.05
           ? 2 + s.vessels.indexOf(receiver)
           : 0;
-      if (dipping && cup.count >= LIMIT && cup.heat > 0.56) {
+      if (!sManual(s) && dipping && cup.count >= LIMIT && cup.heat > 0.56) {
         s.mode = "carry";
         s.latch = 0;
       }
@@ -440,6 +467,7 @@ export function createModel(sound = () => {}, method = "apic") {
     }
     for (const o of stones) {
       if (o.coat > 0) o.coat = Math.max(0, o.coat - STEP * 0.103);
+      if (s.volume) integrateSpin(o, o === s.grab, !!bath.wet[key(o.x, o.z)], o.age > 0, s.wind, vx, vz);
       if (o === s.grab) {
         o.x = x;
         o.z = z;
@@ -461,8 +489,11 @@ export function createModel(sound = () => {}, method = "apic") {
         o.z += STEP * o.driftZ;
       }
       o.vy -= STEP * 9.81;
+      const buoyant = s.volume && liquid && !o.binding;
+      const support = buoyant ? floatBody(o, floor) : floor + (s.volume ? extent(o) : o.r);
+      const entering = buoyant && o.age === 0 && o.y < floor + o.r;
       o.y += o.vy * STEP;
-      if (o.y < floor + o.r) {
+      if (entering || o.y < support) {
         if (o.vy < -1.2) {
           const power = Math.min(1.9, -o.vy * 0.45);
           // Energy spent breaking the cold crust does not drive a full splash.
@@ -497,11 +528,22 @@ export function createModel(sound = () => {}, method = "apic") {
         }
         o.age += STEP;
         if (liquid && !o.crust && !o.ice && !o.wood) o.coat = bath.T[j];
-        o.y =
-          floor +
-          o.r *
-            (liquid && (o.wood || o.ice || o.crust) ? 0.55 : liquid ? 0.33 - 0.68 * clamp(o.age / 3) : 0.87);
-        o.vy = 0;
+        if (s.volume) {
+          if (o.y < support) {
+            o.y = support;
+            o.vy = Math.max(0, -o.vy * 0.08);
+          }
+        } else {
+          o.y =
+            floor +
+            o.r *
+              (liquid && (o.wood || o.ice || o.crust)
+                ? 0.55
+                : liquid
+                  ? 0.33 - 0.68 * clamp(o.age / 3)
+                  : 0.87);
+          o.vy = 0;
+        }
         o.heat += ((o.contactHeat ?? bath.T[j]) - o.heat) * (liquid ? 0.009 : 0.0025);
       }
     }

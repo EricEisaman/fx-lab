@@ -68,8 +68,8 @@ const steps = [
     "Laboratorium",
     "Molten Lava Playground",
     "Laboratorium lawy",
-    "Pour into the iron mould on the right. Sweep the water jet from end to end until the casting solidifies, then lift it out. Refill in the pool. Open More to try a second ladle, glass, ice or wood.",
-    "Wlej lawę do żeliwnej formy po prawej. Przesuwaj strumień wody od końca do końca formy. Wyjmij zastygły odlew. Nabierz lawy z jeziora. W menu Więcej znajdziesz drugą chochlę, szkło, lód i drewno.",
+    "Pour into the iron mould on the right. Sweep the water jet from end to end until the casting solidifies, then lift it out. On WebGPU, release to refill the jug. Try More → Glass, then More → Dip or Pour.",
+    "Wlej lawę do żeliwnej formy po prawej. Przesuwaj strumień wody od końca do końca formy. Wyjmij zastygły odlew. W WebGPU puść, by uzupełnić wodę. Wypróbuj Więcej → Szkło, potem Więcej → Zanurz lub Przelej.",
   ],
 ];
 export const lavaLesson = {

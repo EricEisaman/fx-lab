@@ -1,3 +1,4 @@
+import { rotate } from "./rigid.js";
 import { LIMIT, UNIT } from "./particles.js";
 import { filmBits, heatBits } from "./film.js";
 import { NX, NZ, N, wx, wz, bank, clamp, mould, terrain, cavity } from "./bath.js";
@@ -283,19 +284,40 @@ export function instances(shapes) {
     put("grid", origin, right, up, front, 0);
     put("bank", origin, right, up, front, rock);
     put("cage", origin, right, up, front, iron);
-    // The feeder tapers as it falls. Its emissive skin scrolls in the shader.
-    at("box", [-0.55, 0.37, -1.59], [0.163, 0.031, 0.389], lava, 0.86, 0.81);
-    for (let k = 0; k < 3; k++) {
-      const x = -0.55 + (k - 1) * 0.083,
-        t = s.time + k * 2.7;
-      const w = k === 1 ? 0.108 : 0.058 + 0.017 * Math.sin(t * 1.72);
-      const lip = [x, 0.372, -1.23],
-        bend = [x + 0.014 * Math.sin(t), 0.295, -1.137];
-      const base = [x + 0.024 * Math.sin(t * 1.7), -0.012, -1.048 + 0.025 * Math.cos(t)];
-      const r = w * (0.69 + 0.06 * Math.sin(t * 4.2));
-      put("thread", base, [x, 0.38, -1.52], lip, bend, 14, 0.91 + k * 0.022, w, w * 0.84);
-      put("thread", [base[0], -0.38, -1.01], lip, bend, base, 14, 0.95 + k * 0.025, w * 0.84, r);
+    // The GPU stream is made of recirculated grains. Aim its inlet vane.
+    if (s.volume) {
+      const theta = Math.atan2(1.6 * s.sluice, 0.82),
+        sin = Math.sin(theta),
+        cos = Math.cos(theta);
+      put(
+        "box",
+        [-0.55, 0.414, -1.34],
+        [0.013 * cos, 0, -0.013 * sin],
+        [0, 0.029, 0],
+        [0.101 * sin, 0, 0.101 * cos],
+        brass,
+      );
     }
+    at(
+      "box",
+      [-0.55, 0.37, -1.59],
+      [0.163, 0.031, 0.389],
+      lava,
+      s.volume ? 0.22 + 0.64 * s.feed : 0.86,
+      0.81,
+    );
+    if (!s.volume)
+      for (let k = 0; k < 3; k++) {
+        const x = -0.55 + (k - 1) * 0.083,
+          t = s.time + k * 2.7;
+        const w = k === 1 ? 0.108 : 0.058 + 0.017 * Math.sin(t * 1.72);
+        const lip = [x, 0.372, -1.23],
+          bend = [x + 0.014 * Math.sin(t), 0.295, -1.137];
+        const base = [x + 0.024 * Math.sin(t * 1.7), -0.012, -1.048 + 0.025 * Math.cos(t)];
+        const r = w * (0.69 + 0.06 * Math.sin(t * 4.2));
+        put("thread", base, [x, 0.38, -1.52], lip, bend, 14, 0.91 + k * 0.022, w, w * 0.84);
+        put("thread", [base[0], -0.38, -1.01], lip, bend, base, 14, 0.95 + k * 0.025, w * 0.84, r);
+      }
     for (const k of [-1, 1]) {
       at("box", [mould[0] + k * 0.22, 0.14, mould[1]], [0.036, 0.084, 0.467], iron);
       at("box", [mould[0], 0.14, mould[1] + k * 0.43], [0.19, 0.084, 0.035], iron);
@@ -481,6 +503,18 @@ export function instances(shapes) {
     }
     for (const o of s.vessels) {
       const p = pos(o);
+      if (s.volume) {
+        const ax = o.axis,
+          bearing = o.bearing ?? 0,
+          across = [-Math.sin(bearing), 0, Math.cos(bearing)],
+          side = cross(ax, across);
+        const shell = (shape, y, h, mat) =>
+          put(shape, add(p, ax, y), mul(side, o.r), mul(ax, h), mul(across, o.r), mat, o.heat * 0.41);
+        shell(o.glass ? "glass" : "bowl", o.glass ? -0.169 : 0, o.glass ? 0.17 : o.r, o.glass ? 12 : iron);
+        shell("rim", 0, o.glass ? 0.17 : o.r, brass);
+        if (!o.glass) link(add(p, side, 0.19), add(p, side, 0.72), 0.032, leather);
+        continue;
+      }
       if (o.glass) {
         at("glass", add(p, up, -0.169), [o.r, 0.17, o.r], 12);
         at("rim", p, [o.r, 0.17, o.r], brass);
@@ -489,7 +523,6 @@ export function instances(shapes) {
         at("rim", p, [o.r, o.r, o.r], brass);
         link(add(p, right, -0.19), add(p, right, -0.72), 0.032, leather);
       }
-      if (s.volume) continue;
       if (o.water > 0) {
         const f = o.water / (LIMIT * UNIT),
           h = o.count / LIMIT,
@@ -545,8 +578,18 @@ export function instances(shapes) {
     if (showTool && !active && !s.grab && s.tool !== "stone")
       at("rim", offset(base, 0, 0.025, 0), [0.078, 0.055, 0.078], marker);
     for (const o of s.stones) {
+      const rigid = (shape, p, size, mat, t) =>
+        put(
+          shape,
+          p,
+          rotate(o.q, [size[0], 0, 0]),
+          rotate(o.q, [0, size[1], 0]),
+          rotate(o.q, [0, 0, size[2]]),
+          mat,
+          t,
+        );
       if (s.volume && o.binding) {
-        if (o.stamp) at("seal", add(pos(o), up, 0.061), [0.145, 0.005, 0.145], brass, 0.58);
+        if (o.stamp) rigid("seal", add(pos(o), rotate(o.q, up), 0.061), [0.145, 0.005, 0.145], brass, 0.58);
         continue;
       }
       // The measured profile is needed at the tool and during extraction.
@@ -585,10 +628,10 @@ export function instances(shapes) {
         if (o.stamp && !s.cut)
           at("seal", [o.x, o.y - o.r * 0.76 + top + 0.006, o.z], [0.147, 0.007, 0.147], brass, 0.58);
       } else if (o.wood) {
-        at("box", pos(o), [0.061, 0.059, 0.19], 13, o.burn);
+        rigid("box", pos(o), [0.061, 0.059, 0.19], 13, o.burn);
         if (o.burn > 0 && !(o.soaked > 0.15))
           for (let k = -1; k <= 1; k++) {
-            const a = add(pos(o), front, k * 0.081);
+            const a = add(pos(o), rotate(o.q, front), k * 0.081);
             link(
               a,
               add(add(a, up, 0.15 + 0.069 * Math.sin(s.time * 12 + k)), right, 0.036),
@@ -598,9 +641,9 @@ export function instances(shapes) {
               "drop",
             );
           }
-      } else if (o.ice) at("box", pos(o), [o.r, o.r, o.r], water);
+      } else if (o.ice) rigid("box", pos(o), [o.r, o.r, o.r], water, 0);
       else {
-        at("pebble", pos(o), [o.r, o.r * (o.crust ? 0.35 : 1), o.r], crust, o.heat);
+        rigid("pebble", pos(o), [o.r, o.r * (o.crust ? 0.35 : 1), o.r], crust, o.heat);
         if (o.coat > 0.02)
           at("pebble", add(pos(o), up, -o.r * 0.53), [o.r * 0.95, o.r * 0.6, o.r * 0.95], crust, o.coat);
       }

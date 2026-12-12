@@ -177,13 +177,19 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
         air.step(enc);
         prevTime = uniforms[16];
       }
+      const water = solver.hasWater;
       solver.display.reconstruct(enc);
       let pass = enc.beginRenderPass({
         colorAttachments: [
-          { view: first, clearValue: [0.16, 0.093, 0.092, 1], loadOp: "clear", storeOp: "store" },
+          {
+            view: water ? solver.display.background : first,
+            clearValue: [0.16, 0.093, 0.092, 1],
+            loadOp: "clear",
+            storeOp: "store",
+          },
         ],
         depthStencilAttachment: {
-          view: depthView,
+          view: water ? solver.display.opaqueDepth : depthView,
           depthClearValue: 1,
           depthLoadOp: "clear",
           depthStoreOp: "store",
@@ -205,15 +211,20 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
       }
       const translucent = (b) => b.name === "puff" || b.name === "glass";
       for (const b of batches) if (!translucent(b)) batch(b);
-      const water = solver.hasWater;
+
       if (water) {
         // Reuse the depth reconstruction attachments. Keep the opaque
         // lava intersection behind the sheet and composite the glass last.
         pass.end();
         solver.display.reconstruct(enc, true);
         pass = enc.beginRenderPass({
-          colorAttachments: [{ view: first, loadOp: "load", storeOp: "store" }],
-          depthStencilAttachment: { view: depthView, depthLoadOp: "load", depthStoreOp: "store" },
+          colorAttachments: [{ view: first, loadOp: "clear", clearValue: [0, 0, 0, 1], storeOp: "store" }],
+          depthStencilAttachment: {
+            view: depthView,
+            depthLoadOp: "clear",
+            depthClearValue: 1,
+            depthStoreOp: "store",
+          },
         });
         solver.display.draw(pass, true);
         pass.setVertexBuffer(1, field);
@@ -253,10 +264,10 @@ export async function makeGPU(shapes, lost, host, s, diagnostics) {
         submissions: 1 + costs.submissions,
         readbacks: costs.readbacks,
         readbackBytes: costs.readbackBytes,
-        drawCalls: water ? 5 : 3,
+        drawCalls: water ? 6 : 3,
         dispatches: costs.dispatches + 8 + Number(!!packed) + (water ? 2 : 0),
         frames: costs.frames,
-        triangles: 2 + Number(water) + 2 * (solver.count + (water ? solver.waterSlots : 0)),
+        triangles: 2 + Number(water) + 2 * (solver.count + (water ? solver.waterSlots * 2 : 0)),
       };
     }
     const error = await device.popErrorScope();

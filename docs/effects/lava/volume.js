@@ -39,8 +39,9 @@ export async function makeVolume(device, module, group, params, field, sampler) 
     let h=max(bitcast<f32>(field[i].x),f32(field[i].z>>16u)/5000.-.4);
     let above=pos.y-h;
     let emitting=1.-smoothstep(.0,.21,abs(above-.09));
-    let boiling=f32((field[i].w|field[i-1u].w|field[i+1u].w|field[i-97u].w|field[i+97u].w)>>8u)/255.;
-    let wet=boiling*emitting;
+    let boiling=f32(((field[i].w|field[i-1u].w|field[i+1u].w|field[i-97u].w|field[i+97u].w)>>8u)&255u)/255.;
+    let pressure=f32(field[i].w>>16u)/1800.;
+    let wet=min(2.6,boiling+pressure*.44)*emitting;
     let smoke=clamp(old.x*exp(-dt*1.31)+dt*emitting*hot*(.37+.18*sin(pos.x*9.+t)),0.,1.);
     let steam=clamp(old.y*exp(-dt*1.92)+dt*wet*3.4,0.,1.);
     let torch=deposit(pos,u[6])+deposit(pos,u[7])+deposit(pos,u[8])+deposit(pos,u[10])+deposit(pos,u[11]);

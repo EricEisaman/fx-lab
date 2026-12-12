@@ -25,7 +25,16 @@ struct V {@builtin(position) clip:vec4f,@location(0) disc:vec2f,@location(1) z:v
  // View the actual hot interior by clipping the front half of the fluid.
  let cut=u[5].z>.5&&p.p.z>.02&&p.local.w!=1.;
  if(p.v.w<=0.||z<=.05||cut||(p.local.w==1.&&u[6].w==0.)){clip=vec4f(-2.,-2.,-1.,1.);}
- return V(clip,side,vec2f(z,r),vec3f(select(p.p.w,-1.-p.p.w,water),p.a.w,p.b.w));
+ return V(clip,side,vec2f(z,r),vec3f(select(p.p.w,-1.-p.p.w,water),p.a.w,select(p.b.w,2.+p.c.w,(p.local.w==0.||p.local.w==5.||p.local.w>=10.)&&p.c.w>.19)));
+}
+@group(0) @binding(2) var opaqueZ:texture_depth_2d;
+@fragment fn integrate(v:V)->@location(0) f32{
+ let d=dot(v.disc,v.disc);
+ if(d>=1.){discard;}
+ let h=sqrt(1.-d)*v.z.y;
+ let far=.033/(1.003-textureLoad(opaqueZ,vec2i(v.clip.xy),0));
+ // The visible splat radius is larger than the equal-volume sphere.
+ return max(0.,min(2.*h,far-v.z.x+h))*.32;
 }
 struct Output {@builtin(frag_depth) depth:f32,@location(0) value:vec4f}
 @fragment fn fragment(v:V)->Output{
@@ -78,19 +87,28 @@ export async function makeLiquidRender(device, module, group, params, particles,
     device.createComputePipelineAsync({ layout: "auto", compute: { module: blur, entryPoint } });
   const x = await smooth("smoothX"),
     y = await smooth("smoothY");
-  const final = module(fluidMaterial());
-  const material = (blend) =>
-    device.createRenderPipelineAsync({
+  const additive = { srcFactor: "one", dstFactor: "one" };
+  const integrate = await device.createRenderPipelineAsync({
+    layout: "auto",
+    vertex: { module: code, entryPoint: "vertex" },
+    fragment: {
+      module: code,
+      entryPoint: "integrate",
+      targets: [{ format: "r16float", blend: { color: additive, alpha: additive } }],
+    },
+  });
+  const material = (water) => {
+    const final = module(fluidMaterial(water));
+    return device.createRenderPipelineAsync({
       layout: "auto",
       vertex: { module: final, entryPoint: "full" },
-      fragment: { module: final, entryPoint: "fluid", targets: [{ format: "rgba8unorm", blend }] },
-      depthStencil,
+      fragment: { module: final, entryPoint: "fluid", targets: [{ format: "rgba8unorm" }] },
+      depthStencil: water ? { ...depthStencil, depthCompare: "always" } : depthStencil,
     });
-  const draw = await material();
-  const overlay = await material({
-    color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" },
-    alpha: { srcFactor: "one", dstFactor: "zero" },
-  });
+  };
+  const draw = await material(false),
+    overlay = await material(true);
+  let integrateGroup, thicknessPass;
   let attachments = [],
     targets,
     xGroup,
@@ -111,8 +129,11 @@ export async function makeLiquidRender(device, module, group, params, particles,
         make("rgba16float", rw),
         make("rgba16float", rw),
         make("depth24plus", U.RENDER_ATTACHMENT),
+        make("r16float", U.RENDER_ATTACHMENT | U.TEXTURE_BINDING),
+        make("rgba8unorm", U.RENDER_ATTACHMENT | U.TEXTURE_BINDING),
+        make("depth24plus", U.RENDER_ATTACHMENT | U.TEXTURE_BINDING),
       ];
-      const [a, b, d] = attachments.map((t) => t.createView());
+      const [a, b, d, thickness, background, opaqueDepth] = attachments.map((t) => t.createView());
       targets = {
         colorAttachments: [{ view: a, loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }],
         depthStencilAttachment: {
@@ -125,7 +146,13 @@ export async function makeLiquidRender(device, module, group, params, particles,
       xGroup = group(x, a, b, { buffer: params });
       yGroup = group(y, b, a, { buffer: params });
       shade = group(draw, { buffer: params }, a);
-      glaze = group(overlay, { buffer: params }, a);
+      this.background = background;
+      this.opaqueDepth = opaqueDepth;
+      integrateGroup = group(integrate, { buffer: params }, { buffer: particles }, opaqueDepth);
+      thicknessPass = {
+        colorAttachments: [{ view: thickness, loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }],
+      };
+      glaze = group(overlay, { buffer: params }, a, background, opaqueDepth, thickness);
     },
     reconstruct(enc, water = false) {
       const raster = enc.beginRenderPass(targets);
@@ -133,6 +160,13 @@ export async function makeLiquidRender(device, module, group, params, particles,
       raster.setBindGroup(0, g);
       raster.draw(6, water ? WATER : size - WATER, 0, water ? size - WATER : 0);
       raster.end();
+      if (water) {
+        const thickness = enc.beginRenderPass(thicknessPass);
+        thickness.setPipeline(integrate);
+        thickness.setBindGroup(0, integrateGroup);
+        thickness.draw(6, WATER, 0, size - WATER);
+        thickness.end();
+      }
       const pass = enc.beginComputePass();
       for (const [pipe, bg] of [
         [x, xGroup],

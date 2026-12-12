@@ -1,3 +1,4 @@
+import { capacity, fillJug, tipJug } from "./vessels.js";
 import { enterVessel, vesselLevel } from "./workshop.js";
 import { createFilm } from "./film.js";
 import { STEP, clamp, key } from "./bath.js";
@@ -21,6 +22,7 @@ export function createWater(s, voice, puff, rand) {
     jet.length = drops.length = ripples.length = 0;
     supplied = melted = boiled = steam = nominal = elapsed = trail = 0;
     jug.height = 0;
+    fillJug(jug);
     armed = false;
     entry = null;
     heads.clear();
@@ -32,7 +34,7 @@ export function createWater(s, voice, puff, rand) {
     entry = { x: s.tx, z: s.tz };
     armed = false;
     elapsed = 0;
-    jug.bead = 0;
+    if (!s.volume) jug.bead = 0;
     jug.dose = 0;
     trail++;
   }
@@ -41,6 +43,11 @@ export function createWater(s, voice, puff, rand) {
       armed = false;
       entry = null;
       jug.flow = 0;
+      // A bead still at the lip returns to the jug on cancellation.
+      if (s.volume && jug.bead > 0) {
+        jug.remaining += jug.bead;
+        jug.dosed -= jug.bead;
+      }
       jug.bead = 0;
       return;
     }
@@ -86,13 +93,18 @@ export function createWater(s, voice, puff, rand) {
       elapsed += STEP;
       if (!s.held && elapsed >= 0.15) s.latch = 0;
     }
-    const tilt = on ? 1.52 + 0.58 * s.rate : 0.3;
-    jug.angle += (tilt - jug.angle) * (on ? 0.255 : 0.185);
-    const flow = on ? clamp((jug.angle - 1.09) / Math.min(0.69, tilt - 1.09)) * s.rate : 0;
-    jug.flow += (flow - jug.flow) * (on ? 0.42 : 0.78);
-    if (jug.flow < 0.0004 || jug.angle < 1.09) jug.flow = 0;
-    const speed = 0.36 + 0.55 * jug.flow,
-      down = 0.31 + 0.41 * jug.flow;
+    let fromJug = 0;
+    if (s.volume) {
+      fromJug = tipJug(jug, s.rate, on, vx * s.rx + vz * s.rz, s.continuous);
+    } else {
+      const tilt = on ? 1.52 + 0.58 * s.rate : 0.3;
+      jug.angle += (tilt - jug.angle) * (on ? 0.255 : 0.185);
+      const flow = on ? clamp((jug.angle - 1.09) / Math.min(0.69, tilt - 1.09)) * s.rate : 0;
+      jug.flow += (flow - jug.flow) * (on ? 0.42 : 0.78);
+      if (jug.flow < 0.0004 || jug.angle < 1.09) jug.flow = 0;
+    }
+    const speed = s.volume ? 0.34 + Math.sqrt(19.62 * jug.head) * 0.35 : 0.36 + 0.55 * jug.flow,
+      down = s.volume ? 0.26 + 0.32 * Math.sqrt(19.62 * jug.head) : 0.31 + 0.41 * jug.flow;
     const head = 0.305 + 0.046 * jug.flow;
     const fall = (Math.sqrt(down * down + 19.62 * head) - down) / 9.81;
     const reach = fall * speed;
@@ -108,12 +120,12 @@ export function createWater(s, voice, puff, rand) {
       s.z + shift * s.rz,
     ];
     jug.lip = [s.x + reach * s.rx, jug.center[1] + 0.197 * cos - 0.052 * sin, s.z + reach * s.rz];
-    if (!jug.flow) {
+    if (!jug.flow && !(s.volume && jug.bead > 0)) {
       jug.bead = 0;
       return;
     }
     // A narrow opening accumulates a bead at the lip between drips.
-    jug.bead += 0.00225 * jug.flow * STEP;
+    jug.bead += s.volume ? fromJug : 0.00225 * jug.flow * STEP;
     if (s.rate < 0.2 && jug.bead < 0.000005 && on && (s.held || s.latch > 0)) return;
     const amount = jug.bead;
     jug.bead = 0;
@@ -296,7 +308,10 @@ export function createWater(s, voice, puff, rand) {
       jug.height = 0;
       jug.angle = 0.3;
     }
-    if (s.volume) return;
+    if (s.volume) {
+      if (s.tool !== "water" && jug.remaining < capacity) tipJug(jug, s.rate, false, 0, s.continuous);
+      return;
+    }
     move();
     if (s.wind > 0.2) film.push(s.x, s.z, 0.5, s.rx * s.wind, s.rz * s.wind);
     if (s.tool === "rod" && (s.held || s.latch > 0)) film.push(s.x, s.z, 0.14, vx, vz);
