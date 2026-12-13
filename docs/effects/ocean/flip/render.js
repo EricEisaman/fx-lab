@@ -97,7 +97,7 @@ export function createRenderer(device,format,wave) {
   });
   const buoy=wave.getPacket ? createBuoy(device,wave,resources) : null;
   let scene,meshView,groups;
-  const drawSpray=createSpray(device,format,wave,resources);
+  const drawSpray=createSpray(device,format,wave,resources,foam.drops);
   const lens=wave.getPacket ? createLens(device,format,resources) : null;
   const swimmer=lens && createSwimmer(device,resources);
   const measure=lens && createMeter(device,wave,lens,pose);
@@ -111,8 +111,8 @@ export function createRenderer(device,format,wave) {
       scene=device.createTexture({label:"Buoy radiance and depth",size:buoy ? [width,height] : [1,1],
         format:"rgba16float",usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
       meshView=scene.createView();
-      groups=foam.fields.map(surface=>device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-        entries:[...resources,surface.createView()].map((r,binding)=>({binding,resource:r??meshView}))}));
+      groups=foam.fields.map((surface,i)=>device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
+        entries:[...resources,surface.createView(),foam.jets[i].createView()].map((r,binding)=>({binding,resource:r??meshView}))}));
       depth=device.createTexture({size:[width,height],format:"depth24plus",usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
     }
     const packet=wave.getPacket?.();
@@ -139,8 +139,9 @@ export function createRenderer(device,format,wave) {
       last=wave.time;
     }
     atmosphere.update(encoder);
-    const surface=packet ? foam.update(encoder,time) : 0;
+    const surface=packet ? foam.update(encoder,time,elapsed) : 0;
     render.whitecaps=foam.fields[surface];
+    render.spill=foam.jets[surface];
     if(cacheColumns) columns.update(encoder);
     if(buoy) {
       swimmer(encoder,cam.swim);

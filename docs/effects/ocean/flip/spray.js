@@ -1,10 +1,10 @@
 import { oceanField } from "./sea.js";
 import { view } from "./optics.js";
+import { dropCount,windDrops } from "./whitecaps.js";
 
 // Tracers reaching the water should not disappear in the next burst of spray.
 export const sprayCapacity=81920;
 export const bubbleCapacity=65536;
-const driftCount=12288;
 export const capacity=sprayCapacity+bubbleCapacity;
 export const whitewater=`
 const SPRAY_COUNT=${sprayCapacity}u;
@@ -84,34 +84,35 @@ fn airborne(@builtin(global_invocation_id) id:vec3u) {
 }
 `;
 
-const drops=view+oceanField+whitewater+/* wgsl */ `
+const drops=view+oceanField+whitewater+windDrops+/* wgsl */ `
 @group(0) @binding(6) var<storage,read> mist:array<Spray>;
+@group(0) @binding(8) var<storage,read> spindrift:array<Spindrift>;
 struct Out {
   @builtin(position) clip:vec4f,
   @location(0) v:vec2f, @location(1) tint:vec4f,
 }
 @vertex
 fn billboard(@builtin(vertex_index) vertex:u32,@builtin(instance_index) i:u32) -> Out {
-  if(i>=SPRAY_COUNT+BUBBLE_COUNT && i<SPRAY_COUNT+BUBBLE_COUNT+${driftCount}u) {
-    // Wind tears spray from locally compressed FFT crests. Sample the
-    // same water as the ray marcher, all the way around the viewer.
-    let seed=vec2f(f32(i%113u),f32(i/113u));
-    let age=fract(cam.time*1.14+hash(seed));
-    let source=vec2f(hash(seed.yx+7.),hash(seed*.738+13.))*34.-17.;
-    let cap=swell(source);
-    if(cap.y<.28){return Out(vec4f(0.,0.,2.,1.),vec2f(0.),vec4f(0.));}
-    let wind=vec2f(.91,.18)*cam.weather.z;
-    let q=source+wind*age;
-    let lift=age*(1.-age)*(.36+1.23*hash(seed*4.3));
-    let rel=vec3f(q.x,cap.x+lift,q.y)-cam.eye;
+  if(i>=SPRAY_COUNT+BUBBLE_COUNT && i<SPRAY_COUNT+BUBBLE_COUNT+${dropCount}u) {
+    let drop=spindrift[i-SPRAY_COUNT-BUBBLE_COUNT];
+    let age=cam.time-drop.born;
+    if(drop.radius==0. || age>.42){return Out(vec4f(0.,0.,2.,1.),vec2f(0.),vec4f(0.));}
+    let acceleration=vec3f(cam.weather.z,-9.81,0.);
+    let world=drop.start+age*(drop.speed+.5*age*acceleration);
+    let rel=world-cam.eye;
     let z=dot(rel,cam.forward);
-    if(z<.6 || wetGlass(rel)){return Out(vec4f(0.,0.,2.,1.),vec2f(0.),vec4f(0.));}
+    if(z<.23 || world.y<swell(world.xz).x || wetGlass(rel)){
+      return Out(vec4f(0.,0.,2.,1.),vec2f(0.),vec4f(0.));
+    }
     let v=vec2f(f32(vertex&1u),f32(vertex>>1u))*2.-1.;
-    // Keep individual wind droplets small even beside the lens.
-    let radius=min(.0045*z,mix(.004,.043,hash(seed*5.7)));
+    let radius=max(drop.radius,1.35*z*cam.tangent/cam.pixels);
+    let speed=drop.speed+age*acceleration;
     let xy=vec2f(dot(rel,cam.right),dot(rel,cam.up));
-    let clip=(xy+v*radius)/(z*cam.tangent*vec2f(cam.aspect,1.));
-    let alpha=.14*smoothstep(.28,.92,cap.y)*4.*age*(1.-age)*smoothstep(.6,3.,z);
+    let motion=vec2f(dot(speed,cam.right),dot(speed,cam.up))-xy*dot(speed,cam.forward)/z;
+    let dir=normalize(motion+vec2f(.001));
+    let offset=dir*v.y*(radius+.003*length(motion))+vec2f(dir.y,-dir.x)*v.x*radius;
+    let clip=(xy+offset)/(z*cam.tangent*vec2f(cam.aspect,1.));
+    let alpha=.57*drop.radius/radius*(1.-smoothstep(.08,.42,age))*smoothstep(.23,.8,z);
     return Out(vec4f(clip,length(rel)/120.,1.),v,vec4f(vec3f(.84,.9,.95)*sqrt(cam.weather.x),alpha));
   }
   if(i>=SPRAY_COUNT+BUBBLE_COUNT) {
@@ -168,7 +169,7 @@ fn speck(in:Out) -> @location(0) vec4f {
 }
 `;
 
-export function createSpray(device,format,wave,resources) {
+export function createSpray(device,format,wave,resources,spindrift) {
   const module=device.createShaderModule({label:"Spray",code:drops});
   const blend={color:{srcFactor:"src-alpha",dstFactor:"one-minus-src-alpha"},
     alpha:{srcFactor:"zero",dstFactor:"one"}};
@@ -179,11 +180,12 @@ export function createSpray(device,format,wave,resources) {
   const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
     ...resources.slice(0,3).map((resource,binding)=>({binding,resource})),
     {binding:6,resource:{buffer:wave.mist}},
+    {binding:8,resource:{buffer:spindrift}},
     {binding:5,resource:resources[5]}, {binding:7,resource:resources[7]}, {binding:13,resource:resources[13]},
   ]});
   return (pass,storm)=>{
     pass.setPipeline(pipeline);
     pass.setBindGroup(0,group);
-    pass.draw(4,capacity+(wave.getPacket ? driftCount+Math.floor(storm*16800) : 0));
+    pass.draw(4,capacity+(wave.getPacket ? dropCount+Math.floor(storm*16800) : 0));
   };
 }

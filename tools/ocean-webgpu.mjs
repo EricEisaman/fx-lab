@@ -443,37 +443,58 @@ try {
     const immersion=flight.findIndex(s=>s.wet);
     if(!(immersion>0 && flight.slice(immersion+1).some(s=>!s.wet && s.film>0))) throw Error("Cinema missed emergence");
     if(flight[0].cells || !flight.some(s=>s.cells>300 && s.levels>6)) throw Error("Missing volume of entrained air");
-    // Sample the foreground whitecap in the final second of the film.
-    // This is beyond the lifetime of the local breaker and its wake.
+    // Sample a 4 m square in the foreground at the end of the film,
+    // beyond the lifetime of the local breaker and its wake.
+    const {createSeaFields}=await import("../../effects/ocean/flip/sea.js");
+    const ocean=createSeaFields();
     const side=128;
-    const caps=device.createBuffer({size:side*side*8,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+    const plane=side*side*8;
+    const caps=device.createBuffer({size:plane*2,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
     async function openFoam(tick) {
       const e=device.createCommandEncoder();
       wave.seek(e,tick);
       render(e,scene,{...oceanViews.film,climate:"sunset"});
       const texture=render.whitecaps;
-      const origin=[.59,.22].map(f=>Math.round(f*texture.width)-side/2);
+      const origin=[texture.width/2,texture.height/2-2*side];
       e.copyTextureToBuffer({texture,origin},{buffer:caps,bytesPerRow:side*8},[side,side]);
+      e.copyTextureToBuffer({texture:render.spill,origin},{buffer:caps,offset:plane,bytesPerRow:side*8},[side,side]);
       device.queue.submit([e.finish()]);
       await caps.mapAsync(GPUMapMode.READ);
       const data=new Float16Array(caps.getMappedRange()).slice();
       caps.unmap();
       return data;
     }
-    const first=await openFoam(708);
-    await openFoam(711);
-    await openFoam(714);
-    const end=await openFoam(717);
-    let raised=0,gaps=0,advected=0;
-    for(let i=0;i<end.length;i+=4) {
-      if(end[i]>.014) raised++;
-      if(end[i]<.003) gaps++;
-      if(end[i]>.003 && Math.hypot(end[i+2],end[i+3])>.01) advected++;
+    const first=await openFoam(660);
+    const stages={};
+    let end;
+    for(let tick=663;tick<=750;tick+=3) {
+      end=await openFoam(tick);
+      if(!end.every(Number.isFinite)) throw Error("Nonfinite spilling sheet");
+      if(![696,720,750].includes(tick)) continue;
+      ocean.update(tick/90);
+      let rising=0,falling=0,overhang=0,hit=0,trail=0,centre=0;
+      for(let i=0;i<plane/2;i+=4) {
+        const k=i+plane/2;
+        const x=(i/4%side+.5)/32,z=(Math.floor(i/4/side)+.5)/32-8;
+        const r=end[k+2];
+        if(r>.012 && end[k+3]>.22) rising++;
+        if(r>.012 && end[k+3]<-.22) falling++;
+        // The underside must clear both the undisturbed FFT surface
+        // and the raised foot, with room for wind and half-float error.
+        if(r>.019 && end[k+1]-r>ocean.level(x,z)+end[k]+.016) overhang++;
+        if(r>.012 && Math.abs(end[k+3])>.22) centre+=x;
+        if(end[i+1]>.22) hit++;
+        if(end[i]>.09 && Math.hypot(end[i+2],end[i+3])>.01) trail++;
+      }
+      stages[tick]={rising,falling,overhang,hit,trail,x:centre/Math.max(1,rising+falling)};
     }
-    if(!end.every(Number.isFinite) || raised<100 || gaps<100 || advected<100){
-      throw Error("Missing open foam thickness, gaps or drift: "+[raised,gaps,advected]);
+    const rise=stages[696],breakage=stages[720],drain=stages[750];
+    if(rise.rising<80 || rise.hit || rise.trail ||
+      breakage.x-rise.x<.6 || breakage.overhang<8 || breakage.falling<30 || breakage.hit<50 ||
+      drain.rising || drain.hit>10 || drain.trail<120) {
+      throw Error("Expected lift, overturn, impact and drifting residue: "+JSON.stringify(stages));
     }
-    const paused=await openFoam(717),rewound=await openFoam(708);
+    const paused=await openFoam(750),rewound=await openFoam(660);
     if(!end.every((x,i)=>x===paused[i]) || !first.every((x,i)=>x===rewound[i])){
       throw Error("Open foam changed on pause or retained future history on rewind");
     }
