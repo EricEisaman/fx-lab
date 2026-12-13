@@ -1,15 +1,15 @@
 # Living Volcano · Forge in the Lava Lake
 
-[Open the forge](https://gamedevpl.github.io/fx-lab/volcano/) · [Po polsku](https://gamedevpl.github.io/fx-lab/volcano/?lang=pl) · [WebGL2](https://gamedevpl.github.io/fx-lab/volcano/?renderer=webgl2) · [All FX Lab effects](../../../README.md#effect-gallery)
+[Open the forge](https://ericeisaman.github.io/fx-lab/volcano/) · [Po polsku](https://ericeisaman.github.io/fx-lab/volcano/?lang=pl) · [WebGL2](https://ericeisaman.github.io/fx-lab/volcano/?renderer=webgl2) · [All FX Lab effects](../../../README.md#effect-gallery)
 
-[![Lava sheets breaking around the basalt forge](../../thumbs/volcano.jpg)](https://gamedevpl.github.io/fx-lab/volcano/)
+[![Lava sheets breaking around the basalt forge](../../thumbs/volcano.jpg)](https://ericeisaman.github.io/fx-lab/volcano/)
 
 Press **H** and follow a hammer blow from the anvil to the lake. Dust lifts off
 the basalt, the wave splits around the shore, and drops from the crest stick
 to the rock and cool. Eight layers show how the scene builds up from scrolling
 textures to a simulated lake, a moving smith and spatial sound.
 
-Want to **pour lava into a mould**? Open the [Molten Lava Playground](https://gamedevpl.github.io/fx-lab/lava/) or [read its simulation guide](../lava/README.md).
+Want to **pour lava into a mould**? Open the [Molten Lava Playground](https://ericeisaman.github.io/fx-lab/lava/) or [read its simulation guide](../lava/README.md).
 
 [Layers](#try-the-eight-layers) · [Renderers](#renderers) · [Inspect a frame](#inspect-a-frame) · [Local checks](#run-locally-and-check-the-scene)
 
@@ -41,14 +41,14 @@ crest, stay on the same layer and move the divider.
 
 | Layer | Experiment |
 | --- | --- |
-| [1 · 1996 Scroll](https://gamedevpl.github.io/fx-lab/volcano/?step=1) | Follow the straight slide of two noise textures through an orange palette. |
-| [2 · 2010 Flow Map](https://gamedevpl.github.io/fx-lab/volcano/?step=2&split=1) | Press **T** to see flow around the island. Two phases crossfade to limit stretching. |
-| [3 · Heat + Crust](https://gamedevpl.github.io/fx-lab/volcano/?step=3&split=1) | Click the lake. A heat pulse opens bright cracks in the dark crust. |
-| [4 · Lava Lights](https://gamedevpl.github.io/fx-lab/volcano/?step=4&split=1) | Compare the underside of the basalt and look for the ring left by a bursting bubble. |
-| [5 · Living Lake](https://gamedevpl.github.io/fx-lab/volcano/?step=5&split=1) | Drag to look along the surface. Watch distant silhouettes through smoke, heat haze and bloom. |
-| [6 · Wave Sim](https://gamedevpl.github.io/fx-lab/volcano/?step=6&split=1) | Click near the bank to compare an analytic pulse with a wave travelling over uneven depth. Press **L** to change the lake level. |
-| [7 · Falls + Geysers](https://gamedevpl.github.io/fx-lab/volcano/?step=7) | Use **F** to close or reopen the ceiling seeps. Press **G** to trigger geysers. |
-| [8 · The Forging](https://gamedevpl.github.io/fx-lab/volcano/?step=8) | Drag to frame the anvil, zoom with the wheel and press **H** for an extra swing. |
+| [1 · 1996 Scroll](https://ericeisaman.github.io/fx-lab/volcano/?step=1) | Follow the straight slide of two noise textures through an orange palette. |
+| [2 · 2010 Flow Map](https://ericeisaman.github.io/fx-lab/volcano/?step=2&split=1) | Press **T** to see flow around the island. Two phases crossfade to limit stretching. |
+| [3 · Heat + Crust](https://ericeisaman.github.io/fx-lab/volcano/?step=3&split=1) | Click the lake. A heat pulse opens bright cracks in the dark crust. |
+| [4 · Lava Lights](https://ericeisaman.github.io/fx-lab/volcano/?step=4&split=1) | Compare the underside of the basalt and look for the ring left by a bursting bubble. |
+| [5 · Living Lake](https://ericeisaman.github.io/fx-lab/volcano/?step=5&split=1) | Drag to look along the surface. Watch distant silhouettes through smoke, heat haze and bloom. |
+| [6 · Wave Sim](https://ericeisaman.github.io/fx-lab/volcano/?step=6&split=1) | Click near the bank to compare an analytic pulse with a wave travelling over uneven depth. Press **L** to change the lake level. |
+| [7 · Falls + Geysers](https://ericeisaman.github.io/fx-lab/volcano/?step=7) | Use **F** to close or reopen the ceiling seeps. Press **G** to trigger geysers. |
+| [8 · The Forging](https://ericeisaman.github.io/fx-lab/volcano/?step=8) | Drag to frame the anvil, zoom with the wheel and press **H** for an extra swing. |
 
 ## How a strike reaches the lake
 
@@ -88,8 +88,8 @@ four ballistic parcels.
 
 ## Renderers
 
-The lab tries [WebGPU](https://gamedevpl.github.io/fx-lab/volcano/?renderer=webgpu)
-first. It falls back to [WebGL2](https://gamedevpl.github.io/fx-lab/volcano/?renderer=webgl2)
+The lab tries [WebGPU](https://ericeisaman.github.io/fx-lab/volcano/?renderer=webgpu)
+first. It falls back to [WebGL2](https://ericeisaman.github.io/fx-lab/volcano/?renderer=webgl2)
 if the API, adapter or device is unavailable, initialization fails or the
 device is lost. The renderer buttons reload the scene, preserving the lesson,
 split and language. This restarts the simulation and camera. Each half of a

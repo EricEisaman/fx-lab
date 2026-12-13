@@ -4,11 +4,11 @@
 
 **Forty-eight years of turning flat low-poly stone into jagged 3D silhouettes: 1978 Blinn Bump Mapping, 1998 Normal Mapping, 2001 Kaneko Parallax, 2005 Policarpo Relief, 2006 Tatarchuk POM, 2009 DX11 Programmable Tessellation, 2018–20 Turing / DX12 Meshlets, and 2022–26 Virtualized Micropolygons (emulated via dense vertex displacement in WebGL2).**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/surface/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/surface/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/H2Bv5oweAuY) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/surface/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/surface/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/H2Bv5oweAuY) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/surface/">
+<a href="https://ericeisaman.github.io/fx-lab/surface/">
   <img src="../../thumbs/surface.jpg" alt="Evolution of Surface Detail — live WebGL2 preview" width="760">
 </a>
 

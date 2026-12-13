@@ -4,7 +4,7 @@ Dla agenta, który przejmuje lab `volcano` w FX Lab.
 
 ## Stan
 
-- Repo: `/Users/gtanczyk/src/fx-lab`, gałąź `main`. Live: https://gamedevpl.github.io/fx-lab/volcano/
+- Repo: `/Users/gtanczyk/src/fx-lab`, gałąź `main`. Live: https://ericeisaman.github.io/fx-lab/volcano/
 - Kod: `docs/effects/volcano/index.js` (logika, symulacja, oś czasu), `shaders.js` (`SIM_FS`, `SCENE_FS`, `FINAL_FS`), `README.md` (opis technik).
 - Strona: `docs/volcano/index.html`. Wpis w `docs/src/catalog.js` (id `volcano`, 8 kroków), loader i hint w `docs/src/app.js`, ikona w `docs/src/icons.js`, miniatura `docs/thumbs/volcano.jpg`.
 - Cache-bustery: `app.js?v=100`, `catalog.js?v=48`, `icons.js?v=3`, `effects/volcano/index.js?v=4`, `shaders.js?v=4`. Przy zmianie podbij wszędzie, gdzie występują (`docs/index.html`, `docs/volcano/index.html`, `docs/citadel/index.html`, import w `app.js`, import shaderów w `index.js`).

@@ -2,7 +2,7 @@
 
 Seamless tileable procedural PBR material generator in WebGL2 — inspired by **Substance 3D Designer**, **Werkkzeug**, and **Filter Forge**.
 
-**Live demo:** <https://gamedevpl.github.io/fx-lab/texgraph/>
+**Live demo:** <https://ericeisaman.github.io/fx-lab/texgraph/>
 
 ## What's inside
 - **100% seamlessly tileable generators**: periodic FBM Noise, periodic Voronoi (`Cells` / `Cracks` / `Cell ID`), staggered Brick/Stone Tiles, Hex Armor Grid, Stripes/Wood Rings/Checker, Micro Grit, Domain Warp UV, Levels, Threshold, Gradient Map, and multi-mode Blend.

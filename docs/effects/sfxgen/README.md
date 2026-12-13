@@ -4,11 +4,11 @@
 
 **Interactive Web Audio + WebGL2 sound-design sandbox comparing classic 8-bit synthesis against 3-layer acoustic Foley (Attack / Body / Tail), live 3D room acoustics across 6 real-time FX Lab worlds, and a magnetic waveform dissector with 1,728 hybrid recipes.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/sfxgen/) · [8-Bit vs 3-Layer Split Compare ↗](https://gamedevpl.github.io/fx-lab/sfxgen/?step=S3&ir=synth_city&mode=layers&split=1&pos=0.5) · [Alpine Echo Demo ↗](https://gamedevpl.github.io/fx-lab/sfxgen/?step=S9&ir=synth_canyon&mode=layers) · [All 38 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/sfxgen/) · [8-Bit vs 3-Layer Split Compare ↗](https://ericeisaman.github.io/fx-lab/sfxgen/?step=S3&ir=synth_city&mode=layers&split=1&pos=0.5) · [Alpine Echo Demo ↗](https://ericeisaman.github.io/fx-lab/sfxgen/?step=S9&ir=synth_canyon&mode=layers) · [All 38 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/sfxgen/">
+<a href="https://ericeisaman.github.io/fx-lab/sfxgen/">
   <img src="../../og-sfxgen.png" alt="SFX Lab — 8-Bit Bayer CRT vs Real-Time 3D Neon Alley with 3D Acoustic Wavefront" width="760">
 </a>
 

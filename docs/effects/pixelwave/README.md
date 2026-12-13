@@ -4,11 +4,11 @@
 
 **Interactive low-res WebGL2 pixel-art voxel toy: discrete isometric columns (16×16 to 32×32) driven by a live 2D heightmap (Diagonal Loop, Simplex Drift, Click Ripple), quantized to integer pixel steps, shaded across 4 biomes (Meadow, Ocean, Magma, Neon Grid), and finished with a 1 px depth ink + thick white vinyl sticker outline.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/pixelwave/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/pixelwave/?split=1) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/pixelwave/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/pixelwave/?split=1) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/pixelwave/">
+<a href="https://ericeisaman.github.io/fx-lab/pixelwave/">
   <img src="../../thumbs/pixelwave.jpg" alt="Isometric Pixel-Wave Toy — 2D Noise to 3D Voxel Sticker — live WebGL2 preview" width="760">
 </a>
 

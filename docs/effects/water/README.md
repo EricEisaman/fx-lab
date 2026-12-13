@@ -4,11 +4,11 @@
 
 **From 1985 ocean CLUT and Beer–Lambert depth to Schlick Fresnel, Gerstner waves, RGB caustics, emerald SSS and a live 128×128 shallow-water splash.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/water/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/water/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/x3HO4xdl5Zs) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7710763639422209313) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/water/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/water/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/x3HO4xdl5Zs) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7710763639422209313) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/water/">
+<a href="https://ericeisaman.github.io/fx-lab/water/">
   <img src="../../thumbs/water.jpg" alt="Evolution of Water — live WebGL2 preview" width="760">
 </a>
 

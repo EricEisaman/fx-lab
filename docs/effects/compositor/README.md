@@ -2,7 +2,7 @@
 
 Multi-pass WebGL2 framebuffer compositing node graph — inspired by **Blender Compositor**, **Nuke**, and **DaVinci Resolve Fusion**.
 
-**Live demo:** <https://gamedevpl.github.io/fx-lab/compositor/>
+**Live demo:** <https://ericeisaman.github.io/fx-lab/compositor/>
 
 ## What's inside
 - **3 animated 3D source scenes**: Neon Cyber Alley, Desert Outpost, and Orbital Reactor.

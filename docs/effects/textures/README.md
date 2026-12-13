@@ -4,11 +4,11 @@
 
 **32 years of real-time texture mapping on one oblique corridor: 1994 PS1 affine warping & GTE vertex snapping, 1996 Quake 16-pixel spans, 1996 3dfx Voodoo bilinear shimmer, 1996 mipmapping & trilinear (Williams '83), 1998 S3TC/DXT1 4×4 blocks, 2001 16× Anisotropic Filtering (GeForce 3 vs angle-dependent Radeon 8500), 2011 RAGE MegaTexture pop-in, and 2020–26 DX12 Sampler Feedback streaming.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/textures/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/textures/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7713879529625849121) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/textures/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/textures/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7713879529625849121) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/textures/">
+<a href="https://ericeisaman.github.io/fx-lab/textures/">
   <img src="../../thumbs/textures.jpg" alt="Evolution of Texture Mapping — live WebGL2 preview" width="760">
 </a>
 

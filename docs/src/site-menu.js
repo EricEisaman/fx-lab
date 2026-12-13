@@ -1,9 +1,9 @@
 // Unified gamedev.pl hamburger navigation menu.
 // Keep byte-for-byte identical across:
-//   - gamedevpl/gamedevpl.github.io: site-menu.js
-//   - gamedevpl/fx-lab:           docs/src/site-menu.js
-//   - gamedevpl/gdc:              docs/src/site-menu.js
-//   - gamedevpl/silnik3d-od-zera: docs/site-menu.js
+//   - ericeisaman/ericeisaman.github.io: site-menu.js
+//   - ericeisaman/fx-lab:           docs/src/site-menu.js
+//   - ericeisaman/gdc:              docs/src/site-menu.js
+//   - ericeisaman/silnik3d-od-zera: docs/site-menu.js
 
 export const SITE_PROJECTS = [
   {
@@ -14,31 +14,31 @@ export const SITE_PROJECTS = [
   },
   {
     id: "fx-lab",
-    href: "https://gamedevpl.github.io/fx-lab/",
+    href: "https://ericeisaman.github.io/fx-lab/",
     title: { en: "FX Lab", pl: "FX Lab" },
     sub: { en: "Interactive WebGL2 & WebGPU effects", pl: "Interaktywne efekty WebGL2 i WebGPU" },
   },
   {
     id: "gdc",
-    href: "https://gamedevpl.github.io/gdc/",
+    href: "https://ericeisaman.github.io/gdc/",
     title: { en: "Game Design Codex", pl: "Game Design Codex" },
     sub: { en: "Playable 3D game mechanics", pl: "Grywalne mechaniki gier 3D" },
   },
   {
     id: "lumen-lab",
-    href: "https://gamedevpl.github.io/silnik3d-od-zera/lumen-lab/",
+    href: "https://ericeisaman.github.io/silnik3d-od-zera/lumen-lab/",
     title: { en: "Lumen Lab", pl: "Lumen Lab" },
     sub: { en: "40 years of light & shadow in games", pl: "40 lat światła i cienia w grach" },
   },
   {
     id: "silnik3d",
-    href: "https://gamedevpl.github.io/silnik3d-od-zera/",
+    href: "https://ericeisaman.github.io/silnik3d-od-zera/",
     title: { en: "C++ 3D Engine From Scratch", pl: "Silnik 3D w C++ od zera" },
     sub: { en: "YouTube series, code & exercises", pl: "Seria na YouTube, kod i zadania" },
   },
   {
     id: "neon-canal",
-    href: "https://gamedevpl.github.io/silnik3d-od-zera/demko/",
+    href: "https://ericeisaman.github.io/silnik3d-od-zera/demko/",
     title: { en: "Neon Canal", pl: "Neon Canal" },
     sub: { en: "3D C++ / WASM neon racer", pl: "Gra wyścigowa 3D w C++ / WASM" },
   },
@@ -66,8 +66,8 @@ export const SITE_SOCIALS = [
   {
     id: "github",
     label: "GitHub",
-    sub: "gamedevpl",
-    href: "https://github.com/gamedevpl",
+    sub: "ericeisaman",
+    href: "https://github.com/ericeisaman",
   },
 ];
 
@@ -179,7 +179,7 @@ function escapeAttr(s) {
  * @param {object} opts
  * @param {string|null} opts.currentSite - "gamedev" | "fx-lab" | "gdc" | "lumen-lab" | "silnik3d" | "neon-canal" | null
  * @param {() => string} [opts.getLang] - returns "pl" or "en"
- * @param {() => string} [opts.getGithubUrl] - per-page GitHub link (defaults to https://github.com/gamedevpl)
+ * @param {() => string} [opts.getGithubUrl] - per-page GitHub link (defaults to https://github.com/ericeisaman)
  * @param {string} [opts.githubSub] - short caption under GitHub (e.g. "fx-lab", "gdc", "silnik3d-od-zera")
  * @param {Element|null} [opts.anchor] - container holding #menuBtn (defaults to header .brand)
  * @param {HTMLButtonElement|null} [opts.button] - existing #menuBtn (created at start of anchor if missing)
@@ -225,8 +225,8 @@ export function initSiteMenu(opts = {}) {
   function render() {
     const lang = getLang();
     const pl = lang === "pl";
-    const ghHref = (typeof opts.getGithubUrl === "function" && opts.getGithubUrl()) || "https://github.com/gamedevpl";
-    const ghSub = opts.githubSub || "gamedevpl";
+    const ghHref = (typeof opts.getGithubUrl === "function" && opts.getGithubUrl()) || "https://github.com/ericeisaman";
+    const ghSub = opts.githubSub || "ericeisaman";
 
     btn.setAttribute("aria-label", open ? (pl ? "Zamknij menu" : "Close menu") : (pl ? "Menu nawigacji" : "Navigation menu"));
     btn.setAttribute("aria-expanded", String(open));
@@ -258,7 +258,7 @@ export function initSiteMenu(opts = {}) {
     }).join("");
 
     const homeLink = opts.currentSite || window.location.pathname !== "/"
-      ? `<a class="gdpl-site-menu-item" role="menuitem" href="https://gamedevpl.github.io/">
+      ? `<a class="gdpl-site-menu-item" role="menuitem" href="https://ericeisaman.github.io/">
           <span class="gdpl-site-menu-text"><strong>${pl ? "Wszystkie projekty" : "All projects"}</strong></span>
         </a>`
       : "";

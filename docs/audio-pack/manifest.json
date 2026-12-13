@@ -12,7 +12,7 @@
     "license": "MIT",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "source": "FX Lab synth",
-    "sourceUrl": "https://github.com/gamedevpl/fx-lab",
+    "sourceUrl": "https://github.com/ericeisaman/fx-lab",
     "author": "Grzegorz Ta\u0144czyk",
     "attributionRequired": false,
     "notes": "Procedurally generated stereo impulse response (RT60=0.36s)"
@@ -30,7 +30,7 @@
     "license": "MIT",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "source": "FX Lab synth",
-    "sourceUrl": "https://github.com/gamedevpl/fx-lab",
+    "sourceUrl": "https://github.com/ericeisaman/fx-lab",
     "author": "Grzegorz Ta\u0144czyk",
     "attributionRequired": false,
     "notes": "Procedurally generated stereo impulse response (RT60=1.25s)"
@@ -48,7 +48,7 @@
     "license": "MIT",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "source": "FX Lab synth",
-    "sourceUrl": "https://github.com/gamedevpl/fx-lab",
+    "sourceUrl": "https://github.com/ericeisaman/fx-lab",
     "author": "Grzegorz Ta\u0144czyk",
     "attributionRequired": false,
     "notes": "Procedurally generated stereo impulse response (RT60=1.85s)"
@@ -66,7 +66,7 @@
     "license": "MIT",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "source": "FX Lab synth",
-    "sourceUrl": "https://github.com/gamedevpl/fx-lab",
+    "sourceUrl": "https://github.com/ericeisaman/fx-lab",
     "author": "Grzegorz Ta\u0144czyk",
     "attributionRequired": false,
     "notes": "Open-air outdoor meadow impulse response with soft ground bounce and zero enclosed walls"
@@ -84,7 +84,7 @@
     "license": "MIT",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "source": "FX Lab synth",
-    "sourceUrl": "https://github.com/gamedevpl/fx-lab",
+    "sourceUrl": "https://github.com/ericeisaman/fx-lab",
     "author": "Grzegorz Ta\u0144czyk",
     "attributionRequired": false,
     "notes": "Open red-rock canyon gorge impulse response with distinct L/R bouncing cliff slapback echoes"
@@ -102,7 +102,7 @@
     "license": "MIT",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "source": "FX Lab synth",
-    "sourceUrl": "https://github.com/gamedevpl/fx-lab",
+    "sourceUrl": "https://github.com/ericeisaman/fx-lab",
     "author": "Grzegorz Ta\u0144czyk",
     "attributionRequired": false,
     "notes": "Urban street-canyon impulse response with crisp concrete skyscraper flutter echoes"

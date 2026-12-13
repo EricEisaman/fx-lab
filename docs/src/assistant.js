@@ -59,9 +59,9 @@ const tools = [
     name: "about",
     description: "What FX Lab is, where the code lives and its licence.",
     run: () => [
-      "FX Lab is an interactive WebGL2, WebGPU & Web Audio sandbox by GamedevPL showcasing real-time graphics and audio effects.",
+      "FX Lab is an interactive WebGL2, WebGPU & Web Audio sandbox by ericeisaman showcasing real-time graphics and audio effects.",
       "It includes 39 interactive effects — from Pixel-Art Gaussian Splats, Fire, Water, Shadows, Cloth, Fur, Glass, Clouds, Neon Alley, Rotoscoping, SFX Lab, and Music Lab (a live 5-track 80s synthwave & MIT multi-sample mixer with WebMCP support).",
-      "Plain JavaScript, raw WebGL2/WebGPU and Web Audio, zero external libraries. Source code: https://github.com/gamedevpl/fx-lab (MIT).",
+      "Plain JavaScript, raw WebGL2/WebGPU and Web Audio, zero external libraries. Source code: https://github.com/ericeisaman/fx-lab (MIT).",
     ].join("\n"),
   },
 ];

@@ -4,11 +4,11 @@
 
 **Thirty years of Non-Photorealistic Rendering on one stylized Ronin-Sentinel: 1996 Decaudin cartoon edges, 1998 Gooch warm-to-cool, 2000 inverted hull cel games, 2002 Wind Waker ramps, 2009 Borderlands Sobel + hatching, 2014 Guilty Gear Xrd edited normals & UV lines, 2018 Spider-Verse halftone & 1s/2s, and 2026 Anisotropic Kuwahara brushstrokes.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/toon/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/toon/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/VUr3auxm0PE) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/toon/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/toon/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/VUr3auxm0PE) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/toon/">
+<a href="https://ericeisaman.github.io/fx-lab/toon/">
   <img src="../../thumbs/toon.jpg" alt="Evolution of Toon & NPR Shading — live WebGL2 preview" width="760">
 </a>
 

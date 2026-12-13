@@ -4,11 +4,11 @@
 
 **Thirty-four years of game fur on a red-fox totem: 1992 flat texture, normal maps, 8-layer & 40-layer Shell Texturing, Kajiya–Kay sheen, Marschner backlit rim, 30,000 geometric clumped strands, and live wind & petting physics.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/fur/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/fur/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/PtXzuqlUVnY) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7712240016486960417) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/fur/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/fur/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/PtXzuqlUVnY) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7712240016486960417) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/fur/">
+<a href="https://ericeisaman.github.io/fx-lab/fur/">
   <img src="../../thumbs/fur.jpg" alt="Evolution of Fur — live WebGL2 preview" width="760">
 </a>
 

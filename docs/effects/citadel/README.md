@@ -4,11 +4,11 @@
 
 **Interactive Web Audio + WebGL2 sound-design & real-time 3D cinematography sandbox demonstrating how a single frail voice transforms into a 10,000-throat amphitheater wall inside a 70 m obsidian cathedral — complete with live Verlet cloth physics, analytical 2-bone IK, 6,000 GPU-instanced cultists, live microphone stadium repeat, and a 5-act Soul-Harvest & Ascension Finale.**
 
-[**Launch Live Citadel Choir ↗**](https://gamedevpl.github.io/fx-lab/citadel/) · [Throne View ↗](https://gamedevpl.github.io/fx-lab/citadel/?cam=throne) · [Stadium Overlook ↗](https://gamedevpl.github.io/fx-lab/citadel/?cam=overlook) · [A|B Solo 1 Voice ↗](https://gamedevpl.github.io/fx-lab/citadel/?solo=1) · [All FX Lab effects](../../../README.md)
+[**Launch Live Citadel Choir ↗**](https://ericeisaman.github.io/fx-lab/citadel/) · [Throne View ↗](https://ericeisaman.github.io/fx-lab/citadel/?cam=throne) · [Stadium Overlook ↗](https://ericeisaman.github.io/fx-lab/citadel/?cam=overlook) · [A|B Solo 1 Voice ↗](https://ericeisaman.github.io/fx-lab/citadel/?solo=1) · [All FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/citadel/">
+<a href="https://ericeisaman.github.io/fx-lab/citadel/">
   <img src="../../og-citadel.png" alt="Citadel Choir — Hooded Sorcerer at the Obsidian Throne Facing 6,000 Instanced Cultists in a 70m Storm Cathedral" width="760">
 </a>
 

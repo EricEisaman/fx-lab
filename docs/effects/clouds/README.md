@@ -4,11 +4,11 @@
 
 **Thirty-four years of game skies & clouds: 1992 pixel sprites, scrolling skybox planes, 3D billboards, Rayleigh & Mie atmosphere, 64³ Perlin–Worley raymarching, Beer–Lambert silver lining, multi-scattering powder, and live crepuscular god-rays.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/clouds/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/clouds/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/ms-mbMSgG9A) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7710384145435790625) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/clouds/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/clouds/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/ms-mbMSgG9A) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7710384145435790625) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/clouds/">
+<a href="https://ericeisaman.github.io/fx-lab/clouds/">
   <img src="../../thumbs/clouds.jpg" alt="Evolution of Clouds & Sky — live WebGL2 preview" width="760">
 </a>
 

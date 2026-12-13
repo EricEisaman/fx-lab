@@ -4,11 +4,11 @@
 
 **Watch flat nearest-neighbor pixel boxes turn into a tiny living HD-2D dungeon diorama in 8 WebGL2 passes: cutaway 24° telephoto lens, pixel normal maps, 12 flickering HDR torches, low-res 3D vs 2D sprites, foreground mist, and 1904 Scheimpflug Tilt-Shift DoF.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/hd2d/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/hd2d/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7711884660711738657) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/hd2d/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/hd2d/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7711884660711738657) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/hd2d/">
+<a href="https://ericeisaman.github.io/fx-lab/hd2d/">
   <img src="../../thumbs/hd2d.jpg" alt="HD-2D Miniature Diorama — live WebGL2 preview" width="760">
 </a>
 

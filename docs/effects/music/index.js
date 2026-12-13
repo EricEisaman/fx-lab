@@ -887,7 +887,7 @@ export async function createMusicEffect(gl, opts = {}) {
       <button type="button" class="daw-menu-item" id="dawSaveBtn" data-music-save="true"><span>Save / Load Project (JSON)</span><span class="daw-menu-kbd"></span></button>
       <div class="daw-menu-sep"></div>
       <button type="button" class="daw-menu-item" id="dawCopyLink"><span>Copy Share Link</span><span class="daw-menu-kbd">URL</span></button>
-      <a class="daw-menu-item" href="https://github.com/gamedevpl/fx-lab/tree/main/docs/effects/music" target="_blank" rel="noopener"><span>Source Code on GitHub</span><span class="daw-menu-kbd">↗</span></a>
+      <a class="daw-menu-item" href="https://github.com/ericeisaman/fx-lab/tree/main/docs/effects/music" target="_blank" rel="noopener"><span>Source Code on GitHub</span><span class="daw-menu-kbd">↗</span></a>
     </div>
 
     <div class="daw-minimap-bar" id="dawMinimapBar" role="region" aria-label="Song Minimap and Playhead Follow">
@@ -924,7 +924,7 @@ export async function createMusicEffect(gl, opts = {}) {
         <span class="daw-tab-ctx" id="dawTabCtx">Editing: Drums</span>
         <span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px">
           <button type="button" class="daw-btn-sec" id="dawInfoBtn" aria-pressed="false" title="Toggle Info & Links">ℹ Info</button>
-          <a class="daw-btn-sec daw-btn-src" id="dawSourceLink" href="https://github.com/gamedevpl/fx-lab/tree/main/docs/effects/music" target="_blank" rel="noopener" title="Source code on GitHub">&lt;/&gt; Source</a>
+          <a class="daw-btn-sec daw-btn-src" id="dawSourceLink" href="https://github.com/ericeisaman/fx-lab/tree/main/docs/effects/music" target="_blank" rel="noopener" title="Source code on GitHub">&lt;/&gt; Source</a>
           <button type="button" class="daw-chip" id="dawToggleBottom" title="Collapse or expand editor panel">▾ Hide</button>
         </span>
       </div>

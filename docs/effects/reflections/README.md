@@ -4,11 +4,11 @@
 
 **Fifty years of reflections on one rain-slicked neon courtyard: 1976 Blinn & Newell equirectangular maps, 1996 planar mirrors, 1999 hardware cubemaps, 2011 Crysis 2 SSR artifacts, 2012 parallax-corrected cubemaps, 2013 Karis Split-Sum IBL, 2018 Battlefield V DXR RT, and UE5 Lumen / Cyberpunk RT Overdrive multi-bounce glossy reflections.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/reflections/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/reflections/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/iRFyw8zfq6U) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7715190995838700833) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/reflections/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/reflections/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/iRFyw8zfq6U) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7715190995838700833) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/reflections/">
+<a href="https://ericeisaman.github.io/fx-lab/reflections/">
   <img src="../../thumbs/reflections.jpg" alt="Evolution of Reflections — live WebGL2 preview" width="760">
 </a>
 

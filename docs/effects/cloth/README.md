@@ -4,11 +4,11 @@
 
 **Nearly forty years of game cloth: 1988 2-frame pixel flip, rigid hinges, sine-wave flags, Verlet springs, bending weave, velvet sheen + translucency, XPBD sphere wrapping, and live aerodynamic tearing.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/cloth/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/cloth/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/R_xwfoOKS3I) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/cloth/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/cloth/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/R_xwfoOKS3I) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/cloth/">
+<a href="https://ericeisaman.github.io/fx-lab/cloth/">
   <img src="../../thumbs/cloth.jpg" alt="Evolution of Cloth — live WebGL2 preview" width="760">
 </a>
 

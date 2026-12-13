@@ -4,11 +4,11 @@
 
 **Why 8–11 traced frames feel human while 3 stiff frames feel robotic — live chronophotography, 1:1 video-to-pixel peel, an onion-skin light table, a sticky-split broad jump, and a complete playable 5-room 1989 2.5D VGA dungeon powered by 70 animation frames.**
 
-[**Play 5-Room Dungeon ↗**](https://gamedevpl.github.io/fx-lab/rotoscope/?step=5) · [Launch Motion Study ↗](https://gamedevpl.github.io/fx-lab/rotoscope/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/rotoscope/?split=1) · [All 38 FX Lab effects](../../../README.md) · [gamedev.pl](https://www.gamedev.pl)
+[**Play 5-Room Dungeon ↗**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=5) · [Launch Motion Study ↗](https://ericeisaman.github.io/fx-lab/rotoscope/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/rotoscope/?split=1) · [All 38 FX Lab effects](../../../README.md) · [gamedev.pl](https://www.gamedev.pl)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/rotoscope/?step=5">
+<a href="https://ericeisaman.github.io/fx-lab/rotoscope/?step=5">
   <img src="./preview-dungeon.png" alt="Playable 1989 2.5D VGA dungeon — overhead sword parry clash against the Crimson Palace Guard" width="760">
 </a>
 
@@ -28,14 +28,14 @@ Click any step to open it directly in the browser, or press `S` inside the sandb
 
 | # | Tag | Step | What to look for |
 |---:|---|---|---|
-| 1 | **1989** | [**Long Exposure Split**](https://gamedevpl.github.io/fx-lab/rotoscope/?step=1&split=1) | Same camera and scroll speed on both sides. Left: 3 stiff frames leave a ruler-flat mechanical comb with zero head bob. Right: 8 traced sprint frames trace a forward-leaning stride arc and natural vertical head-bob wave. |
-| 2 | **TRACE** | [**Live Video → Pixels → Peel**](https://gamedevpl.github.io/fx-lab/rotoscope/?step=2) | Plays the 8 moving reference frames live, locks the 1:1 pixel contour and 46 px linen sprite straight onto the runner's body, then peels the background plate away to leave pure pixel art. |
-| 3 | **8 FRAMES** | [**Onion Skin & Run Loop**](https://gamedevpl.github.io/fx-lab/rotoscope/?step=3) | Animator's light table fanning all 8 sprint poses left-to-right with vertical bob preserved, then snapping into a full-speed live sprint loop with warm long-exposure motion trails. |
-| 4 | **11 FRAMES** | [**Running Jump (Sticky Split)**](https://gamedevpl.github.io/fx-lab/rotoscope/?step=4) | The split divider rides pinned directly to the jumper across the chasm: left shows a 1-frame linear jump, right shows the 11-frame broad-jump parabola and deep barefoot crouch landing. Drag horizontally to shift the divider relative to the runner. |
-| 5 | **PLAY** | [**Playable 1989 2.5D Dungeon**](https://gamedevpl.github.io/fx-lab/rotoscope/?step=5) | Complete 5-room oblique DOS VGA dungeon powered by all 70 frames — sprint, skid-turn 180°, jump spike chasms, catch ledges by your fingertips, climb 32 px stone terraces, drink the ruby elixir, pass steel chomper jaws, and duel the Crimson Palace Guard. Toggle `Split (S)` live mid-gameplay to compare against 3 stiff frames! |
+| 1 | **1989** | [**Long Exposure Split**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=1&split=1) | Same camera and scroll speed on both sides. Left: 3 stiff frames leave a ruler-flat mechanical comb with zero head bob. Right: 8 traced sprint frames trace a forward-leaning stride arc and natural vertical head-bob wave. |
+| 2 | **TRACE** | [**Live Video → Pixels → Peel**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=2) | Plays the 8 moving reference frames live, locks the 1:1 pixel contour and 46 px linen sprite straight onto the runner's body, then peels the background plate away to leave pure pixel art. |
+| 3 | **8 FRAMES** | [**Onion Skin & Run Loop**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=3) | Animator's light table fanning all 8 sprint poses left-to-right with vertical bob preserved, then snapping into a full-speed live sprint loop with warm long-exposure motion trails. |
+| 4 | **11 FRAMES** | [**Running Jump (Sticky Split)**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=4) | The split divider rides pinned directly to the jumper across the chasm: left shows a 1-frame linear jump, right shows the 11-frame broad-jump parabola and deep barefoot crouch landing. Drag horizontally to shift the divider relative to the runner. |
+| 5 | **PLAY** | [**Playable 1989 2.5D Dungeon**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=5) | Complete 5-room oblique DOS VGA dungeon powered by all 70 frames — sprint, skid-turn 180°, jump spike chasms, catch ledges by your fingertips, climb 32 px stone terraces, drink the ruby elixir, pass steel chomper jaws, and duel the Crimson Palace Guard. Toggle `Split (S)` live mid-gameplay to compare against 3 stiff frames! |
 
 <div align="center">
-  <a href="https://gamedevpl.github.io/fx-lab/rotoscope/?step=1&split=1">
+  <a href="https://ericeisaman.github.io/fx-lab/rotoscope/?step=1&split=1">
     <img src="../../thumbs/rotoscope.jpg" alt="Long-exposure chronophotography comparing 3 stiff frames against 8 traced sprint frames" width="640">
   </a><br>
   <sub>Step 1: Long-exposure chronophotography — 3 stiff frames (flat comb) vs 8 traced frames (head-bob wave &amp; forward drive).</sub>

@@ -1,15 +1,15 @@
 # Molten Lava Playground
 
-[Open the workshop](https://gamedevpl.github.io/fx-lab/lava/) · [Po polsku](https://gamedevpl.github.io/fx-lab/lava/?lang=pl) · [WebGL2](https://gamedevpl.github.io/fx-lab/lava/?renderer=webgl2) · [All FX Lab effects](../../../README.md#effect-gallery)
+[Open the workshop](https://ericeisaman.github.io/fx-lab/lava/) · [Po polsku](https://ericeisaman.github.io/fx-lab/lava/?lang=pl) · [WebGL2](https://ericeisaman.github.io/fx-lab/lava/?renderer=webgl2) · [All FX Lab effects](../../../README.md#effect-gallery)
 
-[![A ladle pouring lava into the iron mould beside the pool](../../thumbs/lava.jpg)](https://gamedevpl.github.io/fx-lab/lava/)
+[![A ladle pouring lava into the iron mould beside the pool](../../thumbs/lava.jpg)](https://ericeisaman.github.io/fx-lab/lava/)
 
 **Can you lift a ladle of lava in one piece?** Pour it into the mould, cool
 it with water and pick up the solid casting. On WebGPU, a full ladle holds
 620 particles of 36 mL each. Try to get all 22.32 litres into the mould.
 
 For the cinematic forge, hammer strikes and breaking waves, open
-[Living Volcano](https://gamedevpl.github.io/fx-lab/volcano/) or
+[Living Volcano](https://ericeisaman.github.io/fx-lab/volcano/) or
 [read the forge guide](../volcano/README.md).
 
 [Layers](#compare-the-eight-layers) · [Controls](#workshop-controls) · [Renderers](#which-simulation-is-running) · [Inspect a pour](#inspect-a-pour) · [Local checks](#run-locally-and-check-the-lab)
@@ -50,14 +50,14 @@ the bath, ladle and casting. Opening a link below starts a new session.
 
 | Layer | Try this |
 | --- | --- |
-| [1 · Particles](https://gamedevpl.github.io/fx-lab/lava/?step=1) | Pour slowly and follow the individual grains. WebGL2 shows surface samples and ladle parcels. |
-| [2 · Waves](https://gamedevpl.github.io/fx-lab/lava/?step=2&split=1) | Drop a **Stone** near the bank. Follow the reflected wave back into the pool. |
-| [3 · Viscosity](https://gamedevpl.github.io/fx-lab/lava/?step=3&split=1) | Drag the **Rod** through hot and cold patches. Compare the wakes. |
-| [4 · Heat transfer](https://gamedevpl.github.io/fx-lab/lava/?step=4&split=1) | Pour into the mould and cool one end. Watch the cold front spread. |
-| [5 · Crust](https://gamedevpl.github.io/fx-lab/lava/?step=5&split=1) | Quench a patch of the pool. Use **Tongs** to lift its skin or **Fracture** to break it. |
-| [6 · Emission](https://gamedevpl.github.io/fx-lab/lava/?step=6&split=1) | Spill a little lava onto the bank. Watch thin edges lose their glow first. |
-| [7 · Steam](https://gamedevpl.github.io/fx-lab/lava/?step=7&split=1) | Pour water on hot melt, then use **Bellows** to push the plume sideways. |
-| [8 · Playground](https://gamedevpl.github.io/fx-lab/lava/?step=8) | Watch how the bowl, falling stream and deposits light nearby surfaces. |
+| [1 · Particles](https://ericeisaman.github.io/fx-lab/lava/?step=1) | Pour slowly and follow the individual grains. WebGL2 shows surface samples and ladle parcels. |
+| [2 · Waves](https://ericeisaman.github.io/fx-lab/lava/?step=2&split=1) | Drop a **Stone** near the bank. Follow the reflected wave back into the pool. |
+| [3 · Viscosity](https://ericeisaman.github.io/fx-lab/lava/?step=3&split=1) | Drag the **Rod** through hot and cold patches. Compare the wakes. |
+| [4 · Heat transfer](https://ericeisaman.github.io/fx-lab/lava/?step=4&split=1) | Pour into the mould and cool one end. Watch the cold front spread. |
+| [5 · Crust](https://ericeisaman.github.io/fx-lab/lava/?step=5&split=1) | Quench a patch of the pool. Use **Tongs** to lift its skin or **Fracture** to break it. |
+| [6 · Emission](https://ericeisaman.github.io/fx-lab/lava/?step=6&split=1) | Spill a little lava onto the bank. Watch thin edges lose their glow first. |
+| [7 · Steam](https://ericeisaman.github.io/fx-lab/lava/?step=7&split=1) | Pour water on hot melt, then use **Bellows** to push the plume sideways. |
+| [8 · Playground](https://ericeisaman.github.io/fx-lab/lava/?step=8) | Watch how the bowl, falling stream and deposits light nearby surfaces. |
 
 ## Workshop controls
 
@@ -88,8 +88,8 @@ sound. On a narrow screen, **More** is the toolbox at the end of the rack.
 
 ## Which simulation is running?
 
-The lab tries [WebGPU](https://gamedevpl.github.io/fx-lab/lava/?renderer=webgpu)
-first. It falls back to [WebGL2](https://gamedevpl.github.io/fx-lab/lava/?renderer=webgl2)
+The lab tries [WebGPU](https://ericeisaman.github.io/fx-lab/lava/?renderer=webgpu)
+first. It falls back to [WebGL2](https://ericeisaman.github.io/fx-lab/lava/?renderer=webgl2)
 if initialization fails or the device is lost. The renderer buttons reload
 the page and reset the bath. The layer divider uses a single renderer.
 

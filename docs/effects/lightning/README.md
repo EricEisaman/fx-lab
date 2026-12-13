@@ -4,11 +4,11 @@
 
 **Five ways games have drawn lightning shooting from a sorcerer's hands: from a jagged line re-rolled every tick to noise-driven arcs in shadowed volumetric fog. Era labels are typical for each technique, not a claim about any specific game.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/lightning/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/lightning/?split=1)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/lightning/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/lightning/?split=1)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/lightning/">
+<a href="https://ericeisaman.github.io/fx-lab/lightning/">
   <img src="../../thumbs/lightning.jpg" alt="Evolution of Force Lightning — live WebGL2 preview" width="760">
 </a>
 

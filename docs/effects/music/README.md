@@ -4,11 +4,11 @@
 
 **Full-viewport Web Audio DAW in plain ES modules — zero dependencies, zero 3D bloat — starting on *Midnight Recall* (100 BPM D-minor 80s synthwave, 8-bar 19.2 s seamless loop), with 5 editable tracks, live drum & bass step sequencers, scale-locked piano roll, chord editor, MIT `FluidR3_GM` multi-samples, 80s analog FX rack, playable 2-octave keyboard, and live AI remixing via WebMCP, the built-in Mascot, or Claude in Chrome.**
 
-[**Launch Live DAW ↗**](https://gamedevpl.github.io/fx-lab/music/) · [8-Bit Chip Mode ↗](https://gamedevpl.github.io/fx-lab/music/?step=M1&mode=retro) · [Cozy Meadow (Piano & Harp) ↗](https://gamedevpl.github.io/fx-lab/music/?step=M3) · [All 39 FX Lab effects](../../../README.md)
+[**Launch Live DAW ↗**](https://ericeisaman.github.io/fx-lab/music/) · [8-Bit Chip Mode ↗](https://ericeisaman.github.io/fx-lab/music/?step=M1&mode=retro) · [Cozy Meadow (Piano & Harp) ↗](https://ericeisaman.github.io/fx-lab/music/?step=M3) · [All 39 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/music/">
+<a href="https://ericeisaman.github.io/fx-lab/music/">
   <img src="../../og-music.png" alt="Music Lab — Full-Viewport Web Audio DAW with 5-Track 8-Bar Arrangement Timeline, Drum Sequencer, 80s FX Rack, and WebMCP AI Tools" width="760">
 </a>
 

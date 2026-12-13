@@ -4,11 +4,11 @@
 
 **Four-step live WebGL2 breakdown of graphic-novel wasteland rendering on an original 3D desert outpost, crimson raider buggy, spinning 3-blade scrap wind turbine, steel lattice power pylons, overhead sagging cables, and canyon mesas.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/borderlands/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/borderlands/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7715941675767516449) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/borderlands/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/borderlands/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7715941675767516449) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/borderlands/">
+<a href="https://ericeisaman.github.io/fx-lab/borderlands/">
   <img src="../../thumbs/borderlands.jpg" alt="Borderlands Graphic-Novel Wasteland — live WebGL2 preview" width="760">
 </a>
 

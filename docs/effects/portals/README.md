@@ -4,11 +4,11 @@
 
 **30 years of non-Euclidean game geometry live in WebGL2 SDF ray-teleportation: 1994 Marathon overlapping rooms, 1996 Build/Duke3D overlapping sectors & portal mirrors, 2006 Prey fixed 3D portals, 2007 Portal recursive Blue↔Orange infinite corridors, 2013 Antichamber look-away shifting rooms, 2018 CodeParade 2m-outside / 22m-inside tunnel, 2022 Portal with RTX light & shadows through portals, and 2023 Viewfinder photo-to-3D geometry.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/portals/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/portals/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7714438263750036769) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/portals/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/portals/?split=1) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7714438263750036769) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/portals/">
+<a href="https://ericeisaman.github.io/fx-lab/portals/">
   <img src="../../thumbs/portals.jpg" alt="Evolution of Portals & Impossible Spaces — live WebGL2 preview" width="760">
 </a>
 

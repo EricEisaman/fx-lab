@@ -4,11 +4,11 @@
 
 **Thirty-six years of anti-aliasing with a live 4× pixel loupe: 1990 Haeberli & Akeley SSAA, 1993 hardware MSAA, 2011 Lottes FXAA, 2012 Jimenez SMAA, 2010–13 Early TAA ghosting, 2014 Karis YCoCg clipping, Toksvig/Kaplanyan Specular AA, and FSR 2 / TSR 50%-axis (25% pixels) temporal upscaling.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/aa/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/aa/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/hnnVMtLBR6E) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/aa/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/aa/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/hnnVMtLBR6E) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/aa/">
+<a href="https://ericeisaman.github.io/fx-lab/aa/">
   <img src="../../thumbs/aa.jpg" alt="Evolution of Anti-Aliasing & Upscaling — live WebGL2 preview" width="760">
 </a>
 

@@ -1,14 +1,14 @@
 # Evolution of Ocean
 
-[Open the ocean](https://gamedevpl.github.io/fx-lab/ocean/) · [Compare a sine wave and a storm](https://gamedevpl.github.io/fx-lab/ocean/?split=1) · [Polski](https://gamedevpl.github.io/fx-lab/ocean/?lang=pl)
+[Open the ocean](https://ericeisaman.github.io/fx-lab/ocean/) · [Compare a sine wave and a storm](https://ericeisaman.github.io/fx-lab/ocean/?split=1) · [Polski](https://ericeisaman.github.io/fx-lab/ocean/?lang=pl)
 
 ## Open ocean on WebGPU
 
-[Dive through the crest](https://gamedevpl.github.io/fx-lab/ocean/breaker/?view=film&weather=sunset) · [Swim beside the buoy](https://gamedevpl.github.io/fx-lab/ocean/breaker/?view=swim&weather=sunset) · [Watch from the side](https://gamedevpl.github.io/fx-lab/ocean/breaker/) · [Ride the waterline](https://gamedevpl.github.io/fx-lab/ocean/breaker/?view=surface) · [Look up at the buoy](https://gamedevpl.github.io/fx-lab/ocean/breaker/?view=under) · [Freeze the lip](https://gamedevpl.github.io/fx-lab/ocean/breaker/?mode=sea&frame=228) · [Freeze the buoy impact](https://gamedevpl.github.io/fx-lab/ocean/breaker/?mode=sea&view=front&frame=276) · [Inspect the section](https://gamedevpl.github.io/fx-lab/ocean/breaker/?mode=lab&view=slice&frame=46)
+[Dive through the crest](https://ericeisaman.github.io/fx-lab/ocean/breaker/?view=film&weather=sunset) · [Swim beside the buoy](https://ericeisaman.github.io/fx-lab/ocean/breaker/?view=swim&weather=sunset) · [Watch from the side](https://ericeisaman.github.io/fx-lab/ocean/breaker/) · [Ride the waterline](https://ericeisaman.github.io/fx-lab/ocean/breaker/?view=surface) · [Look up at the buoy](https://ericeisaman.github.io/fx-lab/ocean/breaker/?view=under) · [Freeze the lip](https://ericeisaman.github.io/fx-lab/ocean/breaker/?mode=sea&frame=228) · [Freeze the buoy impact](https://ericeisaman.github.io/fx-lab/ocean/breaker/?mode=sea&view=front&frame=276) · [Inspect the section](https://ericeisaman.github.io/fx-lab/ocean/breaker/?mode=lab&view=slice&frame=46)
 
 Use **WebGPU ↗** in the Ocean camera bar. Browsers without a WebGPU adapter return to the WebGL2 ocean. The eight lessons are in WebGL2. The open WebGPU scene has its own sound and weather controls.
 
-**W** cycles through automatic weather, sunset, storm, night and day. The 72-second automatic cycle changes lighting, cloud cover, rain and wind chop. Gusts affect the short waves and surface normals. The large FFT spectrum and the incoming breaker schedule stay independent of the selected weather. The storm includes brief lightning flashes. Use [daylight](https://gamedevpl.github.io/fx-lab/ocean/breaker/?weather=day) for constant daylight without flashes.
+**W** cycles through automatic weather, sunset, storm, night and day. The 72-second automatic cycle changes lighting, cloud cover, rain and wind chop. Gusts affect the short waves and surface normals. The large FFT spectrum and the incoming breaker schedule stay independent of the selected weather. The storm includes brief lightning flashes. Use [daylight](https://ericeisaman.github.io/fx-lab/ocean/breaker/?weather=day) for constant daylight without flashes.
 
 **M** enables stereo sound after a user gesture. Impact intensity and position come from the simulated particles. The camera basis determines pan. Chain strikes follow the travel of the visible shackle and changes in line tension. A small asynchronous GPU read samples those values and the medium at the centre of the lens. Immersion filters the mix and adds bubbles. The sound is synthesised locally using Web Audio. Pausing or hiding the tab silences it.
 
@@ -55,8 +55,8 @@ During adaptive playback below 93% scale, the ray marcher reuses a 768 × 576 ma
 Drag to orbit the buoy through a full circle in either direction. Scroll or pinch to zoom. **V** cycles through the three camera buttons.
 
 - **Above** follows the storm from above the breaking crests.
-- **[Waterline](https://gamedevpl.github.io/fx-lab/ocean/?view=surface)** rides a moving patch of water. Watch the nearest crest sweep across the glass. A sheet of water drains away as you emerge. The remaining drops bend the view and slide down the lens.
-- **[Dive](https://gamedevpl.github.io/fx-lab/ocean/?view=under)** looks up past the chain and the ballast. Watch for the tower and lamp through the ripples.
+- **[Waterline](https://ericeisaman.github.io/fx-lab/ocean/?view=surface)** rides a moving patch of water. Watch the nearest crest sweep across the glass. A sheet of water drains away as you emerge. The remaining drops bend the view and slide down the lens.
+- **[Dive](https://ericeisaman.github.io/fx-lab/ocean/?view=under)** looks up past the chain and the ballast. Watch for the tower and lamp through the ripples.
 
 **F** or **Look 360°** lets you turn in place and zoom without orbiting. Press **F** again to face the buoy. A floating camera still moves with the water. Enable sound to hear the wind and breakers fade underwater.
 

@@ -4,11 +4,11 @@
 
 **Nearly forty years of game shadows: 1988 blob discs, planar projection, Doom 3 stencil volumes, jagged 88×88 shadow maps, PCF, PCSS contact-hardening, ray-traced area lights, and colored stained-glass GI.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/shadows/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/shadows/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/AaOwo3sHVRk) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7710043977747107105) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/shadows/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/shadows/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/AaOwo3sHVRk) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7710043977747107105) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/shadows/">
+<a href="https://ericeisaman.github.io/fx-lab/shadows/">
   <img src="../../thumbs/shadows.jpg" alt="Evolution of Shadows — live WebGL2 preview" width="760">
 </a>
 

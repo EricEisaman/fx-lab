@@ -4,11 +4,11 @@
 
 **Thirty-four years of game grass: 1992 pixel tiles, 1996 crossed alpha X-cards, 2001 stacked shell layers, 28,000 GPU-instanced 3D blades, travelling wind waves, backlit SSS, swaying wildflowers, and live spring-damper trampling trails.**
 
-[**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/grass/) · [Split-Screen Compare ↗](https://gamedevpl.github.io/fx-lab/grass/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/DnuMky0yNu0) · [All 36 FX Lab effects](../../../README.md)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/grass/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/grass/?split=1) · [YouTube Short ↗](https://www.youtube.com/shorts/DnuMky0yNu0) · [All 36 FX Lab effects](../../../README.md)
 
 <br>
 
-<a href="https://gamedevpl.github.io/fx-lab/grass/">
+<a href="https://ericeisaman.github.io/fx-lab/grass/">
   <img src="../../thumbs/grass.jpg" alt="Evolution of Grass & Foliage — live WebGL2 preview" width="760">
 </a>
 

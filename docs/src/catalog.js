@@ -6,7 +6,7 @@ import { RITUAL_PHRASES } from "../effects/citadel/crowd-audio.js?v=18";
 import { oceanLesson } from "../effects/ocean/lesson.js";
 import { lavaLesson } from "../effects/lava/lesson.js";
 
-export const REPO_TREE_BASE = "https://github.com/gamedevpl/fx-lab/tree/main/";
+export const REPO_TREE_BASE = "https://github.com/ericeisaman/fx-lab/tree/main/";
 
 export const UI = {
   en: {
@@ -90,7 +90,7 @@ export const UI = {
     texgraphClickHint: "Wire seamless tileable PBR generators · Export Albedo/Normal/Height/Roughness PNGs · G toggles Graph · S for 2D Tile vs 3D PBR Split",
     videoPrefix: "Watch the Short:",
     channelPrefix: "More demos:",
-    channelLink: "GamedevPL on YouTube ↗",
+    channelLink: "ericeisaman on YouTube ↗",
     shortLink: "Pixel-Art Splats Short ↗",
     fireShortLink: "Evolution of Fire Short ↗",
     waterShortLink: "Evolution of Water Short ↗",
@@ -202,7 +202,7 @@ export const UI = {
     texgraphClickHint: "Łącz bezszwowe generatory PBR · Eksportuj PNG (Albedo/Normal/Height/Rough) · G ukrywa graf · S porównanie 2D Kafelek vs 3D PBR",
     videoPrefix: "Zobacz filmik:",
     channelPrefix: "Więcej na kanale:",
-    channelLink: "GamedevPL na YouTube ↗",
+    channelLink: "ericeisaman na YouTube ↗",
     shortLink: "Short o Pixel-Art Splats ↗",
     fireShortLink: "Short o Ewolucji Ognia ↗",
     waterShortLink: "Short o Ewolucji Wody ↗",

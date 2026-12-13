@@ -2,7 +2,7 @@
 
 Interactive visual node-based 3D PBR & vertex displacement shader editor in WebGL2 — inspired by **Blender Shader Nodes**, **Unreal Material Editor**, and **Unity Shader Graph**.
 
-**Live demo:** <https://gamedevpl.github.io/fx-lab/shadergraph/>
+**Live demo:** <https://ericeisaman.github.io/fx-lab/shadergraph/>
 
 ## What's inside
 - **21 live GLSL nodes** across 6 categories (*Inputs*, *Noise & Pattern*, *Vector / UV*, *Math*, *Color*, *PBR Surface Output*) with automatic type casting (`float`, `vec2`, `vec3`, `color`).
