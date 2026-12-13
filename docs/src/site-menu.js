@@ -1,4 +1,4 @@
-// Unified gamedev.pl hamburger navigation menu.
+// Unified Sigma Scholars Studio hamburger navigation menu.
 // Keep byte-for-byte identical across:
 //   - ericeisaman/ericeisaman.github.io: site-menu.js
 //   - ericeisaman/fx-lab:           docs/src/site-menu.js
@@ -8,8 +8,8 @@
 export const SITE_PROJECTS = [
   {
     id: "gamedev",
-    href: "https://www.gamedev.pl",
-    title: { en: "gamedev.pl", pl: "gamedev.pl" },
+    href: "https://ericeisaman.github.io/fx-lab",
+    title: { en: "Sigma Scholars Studio", pl: "Sigma Scholars Studio" },
     sub: { en: "Browser games & projects", pl: "Gry przeglądarkowe i projekty" },
   },
   {
@@ -175,7 +175,7 @@ function escapeAttr(s) {
 }
 
 /**
- * Mount and manage the unified gamedev.pl hamburger menu.
+ * Mount and manage the unified Sigma Scholars Studio hamburger menu.
  * @param {object} opts
  * @param {string|null} opts.currentSite - "gamedev" | "fx-lab" | "gdc" | "lumen-lab" | "silnik3d" | "neon-canal" | null
  * @param {() => string} [opts.getLang] - returns "pl" or "en"

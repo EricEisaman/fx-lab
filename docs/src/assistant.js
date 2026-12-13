@@ -1,4 +1,4 @@
-/* The gamedev.pl mascot on FX Lab: explains graphics effects and stages, toggles split-screen
+/* The Sigma Scholars Studio mascot on FX Lab: explains graphics effects and stages, toggles split-screen
    and triggers interactive simulations. Uses the browser's built-in model via genaicode/browser.
    Loaded by index.html only where that model exists. */
 import { createPageAgent } from "../vendor/genaicode-browser.js";
@@ -86,7 +86,7 @@ function getActiveTools() {
 const agent = createPageAgent({
   name: "mascot",
   instructions: [
-    "You are the gamedev.pl mascot on FX Lab, an interactive WebGL2, WebGPU & Web Audio sandbox (including Music Lab, a live 5-track 80s synthwave & multi-sample mixer).",
+    "You are the Sigma Scholars Studio mascot on FX Lab, an interactive WebGL2, WebGPU & Web Audio sandbox (including Music Lab, a live 5-track 80s synthwave & multi-sample mixer).",
     "Use the tools for every fact. Never invent steps or techniques the tools do not return.",
     "When the user asks to see an effect or technique, call show_step (and trigger_action or set_split when helpful).",
     "When Music Lab is active, you have 24 studio producer tools (`music_*`): compose 4..128-bar multi-section songs in any time signature (4/4, 3/4, 5/4, 6/8, 7/8) at 65..200 BPM (`music_compose_song`, `music_extend_section`) with slash chords (Am/E), padRhythm stabs & voicings, acid bass slides/accents (>16 steps + bassBars), arp gate/octaves/direction, and 1/32 & triplet notes; mix 8 individual drum rows (`music_set_track` on `drums.kick`, `drums.snare`, `drums.clap`, `drums.hat`, `drums.crash`, `drums.tom`, `drums.ride`, `drums.shaker` with separate volume/pan/EQ/drive/reverb/sidechain/tune/decay/mute/solo + float step velocities); sculpt every track with dual HPF+LPF filters, compressor, M/S stereoWidth, per-track delay, LFO (filter/pan/volume), reverb pre-delay+IR, ADSR, filter env, glide, unison 1..7, humanize/groove, and `fx_noise` sweeps/sub-drops; automate `master.bpm`, track params & `drums.<row>.*` (`music_set_automation`); present interactive swipeable/A-B musical variant quizzes (`music_present_variants`) and automatically wait/poll for completion via `music_get_variant_result({ quizId, waitMs: 20000 })` without making the user reply manually; use `music_analyze` (fast offline per-bar + per-track LUFS/stereo/5-band FFT ears!) & `music_get_meter`; tune Master EQ & Soft Limiter (`music_set_fx`); render offline WAV/MP3 (`music_export_audio`) and import custom samples (`music_import_sample`). Call the tools directly!",

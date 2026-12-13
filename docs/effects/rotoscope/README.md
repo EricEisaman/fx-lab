@@ -4,7 +4,7 @@
 
 **Why 8–11 traced frames feel human while 3 stiff frames feel robotic — live chronophotography, 1:1 video-to-pixel peel, an onion-skin light table, a sticky-split broad jump, and a complete playable 5-room 1989 2.5D VGA dungeon powered by 70 animation frames.**
 
-[**Play 5-Room Dungeon ↗**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=5) · [Launch Motion Study ↗](https://ericeisaman.github.io/fx-lab/rotoscope/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/rotoscope/?split=1) · [All 38 FX Lab effects](../../../README.md) · [gamedev.pl](https://www.gamedev.pl)
+[**Play 5-Room Dungeon ↗**](https://ericeisaman.github.io/fx-lab/rotoscope/?step=5) · [Launch Motion Study ↗](https://ericeisaman.github.io/fx-lab/rotoscope/) · [Split-Screen Compare ↗](https://ericeisaman.github.io/fx-lab/rotoscope/?split=1) · [All 38 FX Lab effects](../../../README.md) · [Sigma Scholars Studio](https://ericeisaman.github.io/fx-lab)
 
 <br>
 

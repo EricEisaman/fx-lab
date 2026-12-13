@@ -1,5 +1,5 @@
 /* "Ask the mascot" panel, shared by every page of the site (series page, demko, lumen-lab).
-   Self-contained: the colours fall back to gamedev.pl tokens when the page does not define them. */
+   Self-contained: the colours fall back to Sigma Scholars Studio tokens when the page does not define them. */
 .ask{--a-bg:var(--bg,#0f1418);--a-panel:var(--panel,#161c22);--a-border:var(--panel-border,#232c35);--a-card:var(--panel-card,#1c242c);
   --a-text:var(--text,#f0f4f8);--a-muted:var(--muted,#94a3b8);--a-tq:var(--turquoise,#00e4ac);--a-wall:var(--wall,#242134);
   --a-seam:var(--seam,#353044);--a-cream:var(--cream,#ffe1a2);--a-ink:var(--ink,#151423);--a-teal:var(--teal,#367879);

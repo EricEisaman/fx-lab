@@ -10,7 +10,7 @@ export const REPO_TREE_BASE = "https://github.com/ericeisaman/fx-lab/tree/main/"
 
 export const UI = {
   en: {
-    back: "← gamedev.pl",
+    back: "← Sigma Scholars Studio",
     source: "Source",
     copyLink: "Copy link",
     copied: "Copied ✓",
@@ -116,7 +116,7 @@ export const UI = {
     stepLabel: (i, n) => `Step ${i + 1} / ${n}`,
   },
   pl: {
-    back: "← gamedev.pl",
+    back: "← Sigma Scholars Studio",
     source: "Kod",
     copyLink: "Link",
     copied: "Skopiowano ✓",

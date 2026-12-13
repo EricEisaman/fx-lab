@@ -4,7 +4,7 @@
 
 **One live 3D twilight forest clearing rendered in real-time WebGL2 across 28 iconic game art styles — switch instantly, drag an A|B split divider, swap cameras, or layer CRT, Ink & 12 fps stop-motion.**
 
-[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/styles/) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7715412272302017831) · [All 36 FX Lab effects](../../../README.md) · [gamedev.pl](https://www.gamedev.pl)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/styles/) · [TikTok ↗](https://www.tiktok.com/@plgamedev/video/7715412272302017831) · [All 36 FX Lab effects](../../../README.md) · [Sigma Scholars Studio](https://ericeisaman.github.io/fx-lab)
 
 <br>
 

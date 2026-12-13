@@ -4,7 +4,7 @@
 
 **47 interactive WebGL2, WebGPU, Visual Node Graph & Web Audio sandboxes in plain ES modules — zero dependencies, zero build step.**
 
-[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/) · [gamedev.pl](https://www.gamedev.pl) · [YouTube](https://www.youtube.com/@gamedev_pl) · [Game Design Codex](https://github.com/ericeisaman/gdc) · [Lumen Lab](https://github.com/ericeisaman/silnik3d-od-zera/tree/main/docs/lumen-lab)
+[**Launch Live Sandbox ↗**](https://ericeisaman.github.io/fx-lab/) · [Sigma Scholars Studio](https://ericeisaman.github.io/fx-lab) · [YouTube](https://www.youtube.com/@gamedev_pl) · [Game Design Codex](https://github.com/ericeisaman/gdc) · [Lumen Lab](https://github.com/ericeisaman/silnik3d-od-zera/tree/main/docs/lumen-lab)
 
 ![Stars](https://img.shields.io/github/stars/ericeisaman/fx-lab?style=flat-square)
 ![License](https://img.shields.io/github/license/ericeisaman/fx-lab?style=flat-square)
@@ -444,7 +444,7 @@ Ocean keeps the WebGPU simulation in `docs/effects/ocean/flip/` with its own pla
 
 ---
 
-## More interactive labs from [gamedev.pl](https://www.gamedev.pl)
+## More interactive labs from [Sigma Scholars Studio](https://ericeisaman.github.io/fx-lab)
 
 - **[Game Design Codex (GDC)](https://github.com/ericeisaman/gdc)** — 47 playable 3D mini-games exposing hidden game-design tricks (Coyote Time, Hitstop, Soft-Body Punch, GGPO Rollback, GOAP, AI Director…)
 - **[Lumen Lab](https://github.com/ericeisaman/silnik3d-od-zera/tree/main/docs/lumen-lab)** — 40 years of light and shadow in one single WebGL2 scene

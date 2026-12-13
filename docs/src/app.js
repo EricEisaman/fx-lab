@@ -897,7 +897,7 @@ function updateCard() {
   const badge = ready ? activeEngine.getTechBadge(currentStepIdx, lang) : u.loading;
 
   document.documentElement.lang = lang;
-  document.title = `${lang === "pl" ? currentEffect.pl : currentEffect.en} — FX Lab | gamedev.pl`;
+  document.title = `${lang === "pl" ? currentEffect.pl : currentEffect.en} — FX Lab | Sigma Scholars Studio`;
   if ($("backLink")) $("backLink").textContent = u.back;
   renderSiteMenu();
   const srcLink = $("sourceLink");

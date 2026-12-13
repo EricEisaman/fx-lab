@@ -279,7 +279,7 @@ function drawVisualizerFrame(vctx, W, H, snap, tel, elapsedSec, musicSec, totalS
   vctx.fillText(`${barTxt}   ·   ${fmt(elapsedSec)} / ${fmt(totalSec)}`, 56, 688);
   vctx.textAlign = "right";
   vctx.fillStyle = "#64748b";
-  vctx.fillText("gamedev.pl", W - 56, 688);
+  vctx.fillText("Sigma Scholars Studio", W - 56, 688);
   vctx.textAlign = "left";
 }
 
