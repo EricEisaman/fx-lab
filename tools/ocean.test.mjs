@@ -471,6 +471,29 @@ test("open sea caps retain partial coverage at the end of the cinema shot", asyn
   assert.ok(visible>100 && saturated<visible*.15);
 });
 
+test("open foam uses parcel travel from both bands and discards it on a seek", async()=>{
+  const {createSeaFields}=await import("../docs/effects/ocean/flip/sea.js");
+  const sea=createSeaFields();
+  const travel=()=>new Uint16Array(sea.uploadTravel().buffer);
+  sea.update(7);
+  const start=sea.upload().slice();
+  assert.ok(travel().every(x=>x===0));
+  sea.update(7+1/30);
+  const moved=travel().slice();
+  const split=2*SIZE*SIZE;
+  for(const band of [moved.subarray(0,split),moved.subarray(split)]) {
+    assert.ok(band.some(x=>x>0 && x<0x8000) && band.some(x=>x>0x8000));
+    assert.ok(band.every(x=>(x&0x7fff)<0x3c00)); // less than a metre per frame
+  }
+  assert.equal(sea.update(7+1/30),false);
+  assert.deepEqual(travel(),moved);
+  sea.update(7);
+  assert.deepEqual(sea.upload(),start);
+  assert.ok(travel().every(x=>x===0));
+  sea.update(15);
+  assert.ok(travel().every(x=>x===0));
+});
+
 test("oblique WebGPU packets change course and impulse without moving water outside the domain", async () => {
   const {seedWave,shapePacket,stride,tank}=await import("../docs/effects/ocean/flip/seed.js");
   const {packetAt}=await import("../docs/effects/ocean/flip/sea.js");

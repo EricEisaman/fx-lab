@@ -7,10 +7,11 @@ import { createMeter } from "./meter.js";
 import { weatherAt } from "./weather.js";
 import { createLens } from "./lens.js";
 import { createBuoy } from "./buoy.js";
-import { createSeaTexture } from "./sea.js";
+import { createSeaTexture, seaElapsed } from "./sea.js";
 import { createSpray } from "./spray.js";
 import { createVolume } from "./volume.js";
-import { optics } from "./optics.js";
+import { createWhitecaps } from "./whitecaps.js";
+import { optics, view as viewShader } from "./optics.js";
 
 export const views={
   side:{ yaw:.387, pitch:.068, radius:5.84, level:.98, follow:true },
@@ -86,6 +87,7 @@ export function createRenderer(device,format,wave) {
     volume.material,tex.createView(),device.createSampler({...linear,addressModeU:"repeat",addressModeV:"repeat"}),volume.second,sea.view,{buffer:pose},volume.ridge,wave.wake.view,wave.wake.sampler,null,wave.current.view,wave.wake.froth,wave.air.view];
   const atmosphere=createAtmosphere(device,resources);
   const columns=createColumns(device,resources,!!wave.getPacket);
+  const foam=createWhitecaps(device,resources,!!wave.getPacket,viewShader);
   resources.push(atmosphere.sky,columns.view);
   const module=device.createShaderModule({label:"Wave optics",code:optics});
   const pipeline=device.createRenderPipeline({
@@ -94,12 +96,12 @@ export function createRenderer(device,format,wave) {
     depthStencil:{format:"depth24plus",depthWriteEnabled:true,depthCompare:"always"},
   });
   const buoy=wave.getPacket ? createBuoy(device,wave,resources) : null;
-  let scene,meshView,group;
+  let scene,meshView,groups;
   const drawSpray=createSpray(device,format,wave,resources);
   const lens=wave.getPacket ? createLens(device,format,resources) : null;
   const swimmer=lens && createSwimmer(device,resources);
   const measure=lens && createMeter(device,wave,lens,pose);
-  let depth,last=-1,index,previous=0,compact=false,lastView,phase=0;
+  let depth,last=-1,index,previous=-1,compact=false,lastView,phase=0;
   function render(encoder,target,cam) {
     const {width,height}=target;
     if(!depth || width!==depth.width || height!==depth.height) {
@@ -109,15 +111,15 @@ export function createRenderer(device,format,wave) {
       scene=device.createTexture({label:"Buoy radiance and depth",size:buoy ? [width,height] : [1,1],
         format:"rgba16float",usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
       meshView=scene.createView();
-      group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-        entries:resources.map((r,binding)=>({binding,resource:r??meshView}))});
+      groups=foam.fields.map(surface=>device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
+        entries:[...resources,surface.createView()].map((r,binding)=>({binding,resource:r??meshView}))}));
       depth=device.createTexture({size:[width,height],format:"depth24plus",usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
     }
     const packet=wave.getPacket?.();
     if(packet) sea.update(packet.time);
     const time=packet?.time??wave.time;
     const sky=weatherAt(time,packet ? cam.climate : "sunset");
-    const elapsed=Math.max(0,Math.min(.09,time-previous));
+    const elapsed=seaElapsed(previous,time);
     const key=[cam.level,cam.climate,cam.swim,cam.film,cam.waterline].join("/");
     const stable=packet && key===lastView && time>previous && time-previous<.08;
     lastView=key;
@@ -137,6 +139,8 @@ export function createRenderer(device,format,wave) {
       last=wave.time;
     }
     atmosphere.update(encoder);
+    const surface=packet ? foam.update(encoder,time) : 0;
+    render.whitecaps=foam.fields[surface];
     if(cacheColumns) columns.update(encoder);
     if(buoy) {
       swimmer(encoder,cam.swim);
@@ -154,7 +158,7 @@ export function createRenderer(device,format,wave) {
       depthStencilAttachment:{view:depth.createView(),depthLoadOp:"clear",depthClearValue:1,depthStoreOp:lens ? "store" : "discard"},
     }));
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0,group);
+    pass.setBindGroup(0,groups[surface]);
     pass.draw(3);
     if(!cam.slice) drawSpray(pass,sky.storm);
     pass.end();

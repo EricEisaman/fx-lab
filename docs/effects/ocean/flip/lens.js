@@ -33,7 +33,7 @@ fn soak(@builtin(global_invocation_id) id:vec3u) {
     textureStore(filmOut,cell,vec4f(0.));
     return;
   }
-  let dt=cam.frame.y;
+  let dt=min(.09,cam.frame.y);
   let start=stamps[id.x].w;
   let emerge=start<0.;
   let random=p+floor(cam.time*90.)*vec2f(.761,.27);

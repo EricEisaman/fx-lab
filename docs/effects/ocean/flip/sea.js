@@ -62,8 +62,8 @@ function halfUpload(values) {
     const half=new Float16Array(values.length);
     return ()=>{half.set(values);return half;};
   }
-  // Older WebGPU browsers lack Float16Array. The two channels are
-  // bounded to ocean heights and [0,1] coverage. Flush subnormals.
+  // Older WebGPU browsers lack Float16Array. Heights, coverage and
+  // horizontal travel are bounded. Flush subnormals.
   const bits=new Uint32Array(values.buffer);
   const half=new Uint16Array(values.length);
   return ()=>{
@@ -75,25 +75,42 @@ function halfUpload(values) {
   };
 }
 
+// A seek has no intervening samples from which to reconstruct parcel paths.
+export function seaElapsed(previous,time) {
+  const dt=time-previous;
+  return previous>=0 && dt>0 && dt<=.25 ? dt : 0;
+}
+
 export function createSeaFields() {
   const bands=[createSpectrum(413,false,true),createSpectrum(1867,true,true)];
   const tiles=SIZE*SIZE;
   const data=new Float32Array(4*tiles);
   const heights=[data.subarray(0,2*tiles),data.subarray(2*tiles)];
   const upload=halfUpload(data);
+  const travel=new Float32Array(4*tiles);
+  const uploadTravel=halfUpload(travel);
+  const last=new Float32Array(4*tiles);
   let previous=-1;
   function update(time) {
     if(time===previous) return false;
-    const dt=time-previous;
+    const dt=seaElapsed(previous,time);
     for(let i=0;i<2;i++) {
       const field=bands[i];
-      if(dt<0) field.clearFoam();
-      field.evaluate(time+9.37,Math.max(0,dt));
+      if(!dt) field.clearFoam();
+      field.evaluate(time+9.37,dt);
       const d=field.displacements;
-      const scale=SIZE/(i ? CHOP_PATCH : PATCH)*(i ? .46 : .34);
+      const horizontal=i ? .46 : .34;
+      const scale=SIZE/(i ? CHOP_PATCH : PATCH)*horizontal;
       const gain=i ? .54 : .51;
       for(let j=0;j<tiles;j++) {
         const k=4*j;
+        // Difference the same material parcel between FFT evaluations.
+        // Phase speed would carry old foam along with the next crest.
+        const q=2*(i*tiles+j);
+        travel[q]=dt ? horizontal*(d[k]-last[q]) : 0;
+        travel[q+1]=dt ? horizontal*(d[k+2]-last[q+1]) : 0;
+        last[q]=d[k];
+        last[q+1]=d[k+2];
         const x=j%SIZE-scale*d[k], z=Math.floor(j/SIZE)-scale*d[k+2];
         heights[i][2*j]=gain*sample(d,x,z);
         const breaking=sample(d,x,z,4,3);
@@ -111,19 +128,20 @@ export function createSeaFields() {
     const u=(.6*x-.8*z)*SIZE, v=(.8*x+.6*z)*SIZE;
     return sample(heights[0],u/PATCH,v/PATCH,2,0)+sample(heights[1],u/CHOP_PATCH,v/CHOP_PATCH,2,0);
   }
-  return {upload,update,level};
+  return {upload,uploadTravel,update,level};
 }
 
 export function createSeaTexture(device,enabled) {
   const fields=enabled ? createSeaFields() : null;
   const n=enabled ? SIZE : 1;
-  const texture=device.createTexture({label:"FFT swell and wind sea",size:[n,n,2],
+  const texture=device.createTexture({label:"FFT height, coverage and travel",size:[n,n,4],
     format:"rg16float",usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
   return {
     view:texture.createView({dimension:"2d-array"}),
     update(time) {
       if(!fields?.update(time)) return;
       device.queue.writeTexture({texture},fields.upload(),{bytesPerRow:4*n,rowsPerImage:n},[n,n,2]);
+      device.queue.writeTexture({texture,origin:[0,0,2]},fields.uploadTravel(),{bytesPerRow:4*n,rowsPerImage:n},[n,n,2]);
     },
     level:fields?.level,
   };
@@ -173,16 +191,26 @@ fn surfaceY(xz:vec2f,longWave:f32,wind:f32) -> f32 {
   let remnant=textureSampleLevel(oceanState,repeatMap,uv,0.).x*edge(vec3f(xz.x,0.,xz.y));
   return remnant+wind*(.74+.26*cam.weather.z)+wing+longWave*(1.-.81*smoothstep(.0,1.35,wing));
 }
+fn spectralUV(xz:vec2f) -> vec2f {
+  return vec2f(dot(xz,vec2f(.6,-.8)),dot(xz,vec2f(.8,.6)));
+}
+fn band(uv:vec2f,layer:i32) -> vec2f {
+  let span=select(${PATCH}.,${CHOP_PATCH}.,layer%2==1);
+  return textureSampleLevel(oceanMap,repeatMap,uv/span+.5/${SIZE}.,layer,0.).xy;
+}
+fn coverage(a:f32,b:f32) -> f32 {
+  let cap=max(a,b*.74);
+  return cap+(1.-cap)*.36*a*b;
+}
 fn swell(xz:vec2f) -> vec2f {
-  let uv=vec2f(dot(xz,vec2f(.6,-.8)),dot(xz,vec2f(.8,.6)));
+  let uv=spectralUV(xz);
   let delta=xz-cam.eye.xz;
   if(dot(delta,delta)<.16) {
     return vec2f(surfaceY(xz,glassHeight(uv/${PATCH}.,0),glassHeight(uv/${CHOP_PATCH}.,1)),0.);
   }
-  let a=textureSampleLevel(oceanMap,repeatMap,uv/${PATCH}.+.5/${SIZE}.,0,0.);
-  let b=textureSampleLevel(oceanMap,repeatMap,uv/${CHOP_PATCH}.+.5/${SIZE}.,1,0.);
-  let cap=max(a.y,b.y*.74);
-  return vec2f(surfaceY(xz,a.x,b.x),cap+(1.-cap)*.36*a.y*b.y);
+  let a=band(uv,0);
+  let b=band(uv,1);
+  return vec2f(surfaceY(xz,a.x,b.x),coverage(a.y,b.y));
 }
 
 fn localXZ(world:vec2f) -> vec2f {
@@ -216,10 +244,12 @@ fn worldPos(p:vec3f) -> vec3f {
   return vec3f(p.x,base+p.y*packetMask(p.xz)*scale,p.z);
 }
 struct SeaSample { liquid:vec4f, region:f32, height:f32, point:vec3f }
-fn fetchSea(p:vec3f) -> SeaSample {
+fn atSeaLevel(p:vec3f,oceanY:f32) -> SeaSample {
   let xz=localXZ(p.xz);
-  let oceanY=swell(p.xz).x;
   return columnSample(xz,p.y-oceanY,packetMask(xz),columnScale(oceanY,p.xz));
+}
+fn fetchSea(p:vec3f) -> SeaSample {
+  return atSeaLevel(p,swell(p.xz).x);
 }
 fn columnSample(xz:vec2f,y:f32,mask:f32,above:f32) -> SeaSample {
   let scale=select(1.,above,y>0.);

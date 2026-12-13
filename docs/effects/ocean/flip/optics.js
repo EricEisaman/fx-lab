@@ -1,6 +1,7 @@
 import { secondaryRays } from "./rays.js";
 import { airCoords } from "./aeration.js";
 import { oceanField,cachedSea } from "./sea.js";
+import { foamSurface } from "./whitecaps.js";
 import { refreshSteps } from "./seed.js";
 import { body } from "./float.js";
 import { domain, ridgeCoords } from "./domain.js";
@@ -29,7 +30,7 @@ fn hash(p:vec2f) -> f32 {
 }
 `;
 
-export const optics=view+body+ridgeCoords+airCoords+oceanField+cachedSea+secondaryRays + /* wgsl */ `
+export const optics=view+body+ridgeCoords+airCoords+oceanField+cachedSea+foamSurface+secondaryRays + /* wgsl */ `
 var<private> sun:vec3f;
 var<private> light:vec3f;
 const deep=vec3f(.002,.038,.061);
@@ -162,8 +163,7 @@ fn crestDensity(s:SeaSample) -> f32 {
   let aeration=smoothstep(.04,.65,s.liquid.y);
   return mix(s.liquid.x,min(1.45,fine)*(1.-.26*aeration),gain*(.37+.39*aeration));
 }
-fn density(p:vec3f) -> f32 {
-  if(cam.packet.w>.5){return crestDensity(fetchSea(p));}
+fn tankDensity(p:vec3f) -> f32 {
   let blend=edge(p);
   if(blend>=1.){return sampleWater(p).x;}
   let outer=ocean(p.xz);
@@ -174,8 +174,18 @@ fn density(p:vec3f) -> f32 {
   let inside=sampleWater(vec3f(p.x,(p.y-outer*(1.-blend))/max(.18,blend),p.z)).x;
   return mix(base,inside,smoothstep(0.,.26,blend));
 }
+fn density(p:vec3f) -> f32 {
+  if(cam.packet.w>.5){return crestDensity(fetchSea(p));}
+  return tankDensity(p);
+}
 fn relative(p:vec3f, sign:f32) -> f32 {
-  return (density(p)-iso)*sign;
+  if(cam.packet.w>.5) {
+    let sea=fetchSea(p);
+    let liquid=crestDensity(sea);
+    if(sign>0.){return airBoundary(p,sea,liquid)-iso;}
+    return iso-liquid;
+  }
+  return (tankDensity(p)-iso)*sign;
 }
 
 // Both air-to-water and water-to-air crossings use the same volume.
@@ -191,6 +201,7 @@ fn trace(o:vec3f,d:vec3f,sign:f32) -> vec3f {
     var sample=vec4f(0.);
     var boundary=0.;
     var amount=0.;
+    var overFoam=false;
     var skip=0.;
     var plume=0.;
     if(cam.packet.w>.5) {
@@ -198,6 +209,11 @@ fn trace(o:vec3f,d:vec3f,sign:f32) -> vec3f {
       sample=sea.liquid;
       boundary=sea.region;
       amount=crestDensity(sea);
+      if(sign>0.){
+        let surface=airBoundary(p,sea,amount);
+        overFoam=surface>amount;
+        amount=surface;
+      }
       // Refine nearby sheets at cell scale. In open water take larger
       // steps in proportion to clearance from the evolving FFT surface.
       let local=sea.point;
@@ -224,7 +240,7 @@ fn trace(o:vec3f,d:vec3f,sign:f32) -> vec3f {
       sample=sampleWater(p);
       boundary=edge(p);
       amount=sample.x;
-      if(boundary<1.){amount=density(p);}
+      if(boundary<1.){amount=tankDensity(p);}
       skip=outside-.02;
     }
     let a=(amount-iso)*sign;
@@ -237,7 +253,8 @@ fn trace(o:vec3f,d:vec3f,sign:f32) -> vec3f {
     }
     prev=t;
     let upper=cam.packet.w>.5 && cam.sim.y>.0 && boundary>.6 && p.y>.45 && sign>0. && amount>.027;
-    let step=max(skip,clamp(-a*.363,.041,select(.14,.071,upper)));
+    let step=select(max(skip,clamp(-a*.363,.041,select(.14,.071,upper))),
+       max(.022,-a*.22),overFoam);
     // A sub-grid sheet contains both liquid and air. Accumulate its
     // scattering even along rays where it falls below the opaque isosurface.
     let fringe=smoothstep(.072,.39,sample.x)*smoothstep(.075,.6,sample.y);
@@ -339,10 +356,11 @@ fn shade(o:vec3f,d:vec3f,t:f32,side:f32) -> vec3f {
   var samplePos=p;
   var caps=0.;
   if(cam.packet.w>.5){
-    let sea=fetchSea(p);
+    let oceanSample=swell(p.xz);
+    let sea=atSeaLevel(p,oceanSample.x);
     blend=sea.region;
     samplePos=sea.point;
-    caps=swell(p.xz).y;
+    caps=oceanSample.y;
   } else {
     samplePos.y=(p.y-(1.-blend)*ocean(p.xz))/max(.18,blend);
   }
@@ -396,31 +414,31 @@ fn shade(o:vec3f,d:vec3f,t:f32,side:f32) -> vec3f {
     let b=fbm(4.5*(other.xz+other.y*vec2f(.75,-.53)));
     streak=mix(a,b,phase);
   }
-  // The unbroken sea is a height field. Projecting the folded jet's XY
-  // texture here collapses its second axis on shallow slopes. Follow
-  // the horizontal wind drift and bend the cell boundaries with it.
-  let drift=wind.xz;
   let footprint=2.*cam.tangent*t/(cam.pixels*max(.17,cosine));
-  var laceUV=drift;
-  if(open>0.) {
-    let warp=vec2f(noise(drift*2.7),noise(rotate(drift)*3.1+36.))-.5;
-    laceUV+=.133*warp;
-    let large=noise(rotate(laceUV)*4.4);
-    let small=noise(laceUV*12.7);
-    let fine=noise(rotate(laceUV)*31.3);
-    let pores=mix(fine,.5,smoothstep(.008,.028,footprint));
-    grain=mix(grain,.54*small+.46*pores,open);
-    streak=mix(streak,.67*large+.33*small,open);
-  }
   let islands=(grain-.5)*.74+(streak-.49)*.66;
-  // Compression locates a whitecap, but even a saturated FFT texel
-  // contains gaps of reflective water between short-lived foam veins.
-  let ridges=1.-smoothstep(.012,.138,abs(streak+.31*(grain-.5)-.49));
-  let web=.11+.57*ridges+.32*smoothstep(.48,.79,grain);
-  let windCap=smoothstep(.31,1.,caps)*web*(.32+.32*caps);
-  var foam=max(smoothstep(.148,.84,frothy*(1.01+islands*1.74)+islands*.45)*blend,
-      windCap*(1.-blend*.84));
-  var cellUV=mix(mix(local.xz+.66*local.y,other.xz+.66*other.y,phase),laceUV,open);
+  let farCap=.25*smoothstep(.32,1.,caps)*(1.-foamExtent(p.xz))*open;
+  var foam=max(smoothstep(.148,.84,frothy*(1.01+islands*1.74)+islands*.45)*blend,farCap);
+  var cellUV=mix(local.xz+.66*local.y,other.xz+.66*other.y,phase);
+  let weight=foamWeight(p.xz,blend)*cam.packet.w;
+  var whitewater=vec4f(0.);
+  var cover=0.;
+  var speckle=0.;
+  if(weight>0.) {
+    whitewater=foamState(p.xz);
+    let h=foamDepth(whitewater.x);
+    if(h>0.) {
+      let parcel=p.xz-whitewater.zw-meanDrift*cam.time;
+      let cells=(noise(rotate(parcel)*vec2f(37.,22.))-.5)*(1.-smoothstep(.016,.047,footprint));
+      let bubbles=noise(parcel*101.+cells*1.2)-.5;
+      let fine=noise(rotate(parcel)*238.+bubbles*.76)-.5;
+      speckle=bubbles*(1.-smoothstep(.006,.025,footprint))+
+        fine*(1.-smoothstep(.002,.009,footprint));
+      let path=h/max(.57,cosine);
+      let fraction=clamp(1.+cells*2.08+speckle*1.17,.085,2.);
+      cover=weight*(1.-exp(-40.*path*fraction));
+      foam=max(foam,cover);
+    }
+  }
   var rafts=0.;
   var fresh=0.;
   // Old foam drifts on the connected surface while the next cap
@@ -608,7 +626,25 @@ fn shade(o:vec3f,d:vec3f,t:f32,side:f32) -> vec3f {
     let subsurfaceFoam=sampleWater(samplePos-n*.18).y;
     let backscatter=vec3f(.094,.19,.198)*max(0.,subsurfaceFoam)*blend;
     var cap=white*(.13+1.57*grain+.26*fresh);
-    if(foam>.035 && cam.packet.w>.5) {
+    if(weight>0. && whitewater.y>.005) {
+      // Light the raised surface with its own normal. The water below
+      // retains its specular lobe even in the draining gaps.
+      let h=foamDepth(whitewater.x);
+      let u=vec2f(foamStep,0.);
+      let gradient=vec2f(foamTop(p.xz+u)-foamTop(p.xz-u),
+                         foamTop(p.xz+u.yx)-foamTop(p.xz-u.yx))/(2.*foamStep);
+      let normal=normalize(n-vec3f(gradient.x,0.,gradient.y)*weight*1.24);
+      let neighbour=foamTop(p.xz+sun.xz*.074);
+      let shade=1.-.72*smoothstep(.0,.032,neighbour-h-.074*sun.y);
+      let sunlit=shade*max(.0,dot(normal,sun));
+      let diffuseSky=vec3f(.19,.265,.31)*(.56+.44*normal.y);
+      let glints=smoothstep(.39,.8,speckle)*(.24+.78*sunlit);
+      let frothTint=diffuseSky+light*(.086+.78*sunlit+glints);
+      cap=mix(cap,frothTint*(1.+.69*speckle),smoothstep(.0,.13,cover));
+      c*=1.-weight*(1.-shade)*.43;
+      c+=weight*whitewater.y*vec3f(.032,.122,.136);
+    }
+    if(foam>.035 && cam.packet.w>.5 && foam>cover) {
       let cells=airCells(cellUV,footprint);
       let porous=.51+.35*smoothstep(.01,.21,rafts);
       foam*=1.-cells.x*porous;
