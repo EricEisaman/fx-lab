@@ -2,13 +2,13 @@
 
 # FX Lab
 
-**46 interactive WebGL2, WebGPU, Visual Node Graph & Web Audio sandboxes in plain ES modules — zero dependencies, zero build step.**
+**47 interactive WebGL2, WebGPU, Visual Node Graph & Web Audio sandboxes in plain ES modules — zero dependencies, zero build step.**
 
 [**Launch Live Sandbox ↗**](https://gamedevpl.github.io/fx-lab/) · [gamedev.pl](https://www.gamedev.pl) · [YouTube](https://www.youtube.com/@gamedev_pl) · [Game Design Codex](https://github.com/gamedevpl/gdc) · [Lumen Lab](https://github.com/gamedevpl/silnik3d-od-zera/tree/main/docs/lumen-lab)
 
 ![Stars](https://img.shields.io/github/stars/gamedevpl/fx-lab?style=flat-square)
 ![License](https://img.shields.io/github/license/gamedevpl/fx-lab?style=flat-square)
-![Effects](https://img.shields.io/badge/effects-46%20live-00e4ac?style=flat-square)
+![Effects](https://img.shields.io/badge/effects-47%20live-00e4ac?style=flat-square)
 ![Stack](https://img.shields.io/badge/WebGL2_%2F_WebGPU-vanilla_JS-f59e0b?style=flat-square)
 
 <br>
@@ -55,7 +55,7 @@ Hit `S` or drag the amber divider in any scene to compare eras side by side in r
 
 Click any thumbnail to jump straight into that sandbox, or open **Code & notes** for a plain-English breakdown of every step and shader file.
 
-### Fluids, Volumetrics & Nature (10)
+### Fluids, Volumetrics & Nature (11)
 
 <table>
   <tr>
@@ -124,6 +124,13 @@ Click any thumbnail to jump straight into that sandbox, or open **Code & notes**
       <b><a href="https://gamedevpl.github.io/fx-lab/volcano/">Living Volcano</a></b> · 8 layers<br>
       <sub>Strike the anvil and follow the wave across the lake. Explore breaking lava sheets, glowing deposits and smoke.</sub><br>
       <sub><a href="./docs/effects/volcano/">Code &amp; notes</a></sub>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <a href="https://gamedevpl.github.io/fx-lab/ocean/"><img src="./docs/thumbs/ocean.jpg" width="260" alt="A red navigation buoy riding a breaking wave at sunset"></a><br>
+      <b><a href="https://gamedevpl.github.io/fx-lab/ocean/">Evolution of Ocean</a></b> · 8 steps<br>
+      <sub>Build a sea in eight WebGL2 steps or dive through a 3D breaking wave beside a moored buoy.</sub><br>
+      <sub><a href="https://gamedevpl.github.io/fx-lab/ocean/breaker/?view=film&amp;weather=sunset">WebGPU cinema</a> · <a href="https://gamedevpl.github.io/fx-lab/ocean/breaker/?mode=lab&amp;view=slice">Wave section</a></sub><br>
+      <sub><a href="./docs/effects/ocean/">Code &amp; notes</a></sub>
     </td>
   </tr>
 </table>
@@ -289,7 +296,7 @@ Click any thumbnail to jump straight into that sandbox, or open **Code & notes**
   </tr>
 </table>
 
-### Physics, Animation & Camera Post-FX (8)
+### Physics, Animation, Post-FX, Audio & Node Editors (14)
 
 <table>
   <tr>
@@ -379,7 +386,13 @@ Click any thumbnail to jump straight into that sandbox, or open **Code & notes**
       <sub>5-track 100 BPM nostalgic 80s synthwave with MIT multi-samples, gated reverb drums, 8-bit A|B split &amp; live AI remixing.</sub><br>
       <sub><a href="./docs/effects/music/">Code &amp; notes</a></sub>
     </td>
-    <td colspan="2" align="center" valign="middle">
+    <td align="center" width="33%" valign="top">
+      <a href="https://gamedevpl.github.io/fx-lab/citadel/"><img src="./docs/thumbs/citadel.jpg" width="260" alt="Citadel Choir in an underground cathedral"></a><br>
+      <b><a href="https://gamedevpl.github.io/fx-lab/citadel/">Citadel Choir</a></b> · Web Audio + WebGL2<br>
+      <sub>Hear a solo voice grow into a stadium choir and explore the cathedral from different camera angles.</sub><br>
+      <sub><a href="./docs/effects/citadel/">Code &amp; notes</a></sub>
+    </td>
+    <td align="center" width="33%" valign="middle">
       <sub><b>Visual Node Graph Suite:</b> Shared zero-dependency graph studio (<code>docs/src/node-graph/</code>) with live GPU node thumbnails, Undo/Redo, Auto-Layout, GLSL code viewer, PBR PNG export, and URL sharing.</sub>
     </td>
   </tr>
@@ -410,8 +423,10 @@ python3 -m http.server 8080 --directory docs
 
 Then open <http://localhost:8080/>.
 
+For Ocean, open the [WebGL2 lessons](http://localhost:8080/ocean/) or the [WebGPU camera flight](http://localhost:8080/ocean/breaker/?view=film&weather=sunset). Press **M** for sound, **V** to change the view and **Space** to pause. The [Ocean notes](./docs/effects/ocean/README.md) cover the solver, controls, tests and GPU profiler.
+
 <details>
-<summary><b>Project layout</b> (all 46 self-contained effect modules)</summary>
+<summary><b>Project layout</b> (all 47 self-contained effect modules)</summary>
 
 ```text
 docs/
@@ -422,6 +437,8 @@ docs/
 ```
 
 WebGPU compute demos (`gi`, `destruction`, `collisions`, `volcano`, `lava`) ship both WGSL compute pipelines and automatic WebGL2 fallbacks (`?renderer=webgl2`).
+
+Ocean keeps the WebGPU simulation in `docs/effects/ocean/flip/` with its own player at `/ocean/breaker/`. Browsers without a WebGPU adapter return to the WebGL2 lesson.
 
 </details>
 

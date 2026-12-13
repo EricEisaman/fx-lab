@@ -1,10 +1,10 @@
 // FX Lab controller: lazy-loaded WebGL2 effects, scalable catalog overlay, orbit/zoom camera,
 // draggable split-screen divider, URL deep-linking, and window.FXLAB API.
 
-import { EFFECTS, CATEGORIES, UI, REPO_TREE_BASE, getEffect } from "./catalog.js?v=53";
+import { EFFECTS, CATEGORIES, UI, REPO_TREE_BASE, getEffect } from "./catalog.js?v=54";
 import { clamp } from "./gl-utils.js";
-import { getEffectIconSvg } from "./icons.js?v=4";
-import { createAudioEngine } from "./audio.js?v=13";
+import { getEffectIconSvg } from "./icons.js?v=5";
+import { createAudioEngine } from "./audio.js?v=14";
 import { initSiteMenu } from "./site-menu.js";
 
 const canvas = document.getElementById("c");
@@ -33,6 +33,7 @@ const $ = id => document.getElementById(id);
 const LOADERS = {
   splats: () => import("../effects/splats/index.js").then(m => m.createSplatsEffect),
   fire: () => import("../effects/fire/index.js").then(m => m.createFireEffect),
+  ocean: () => import("../effects/ocean/index.js").then(m => m.createOceanEffect),
   water: () => import("../effects/water/index.js").then(m => m.createWaterEffect),
   shadows: () => import("../effects/shadows/index.js").then(m => m.createShadowsEffect),
   cloth: () => import("../effects/cloth/index.js").then(m => m.createClothEffect),
@@ -121,6 +122,9 @@ async function loadEngine(id) {
 
 // Parse initial URL state (supports clean /splats/, /fire/, /water/ routes and legacy ?fx=...)
 const basePath = new URL("../", import.meta.url).pathname;
+// Keep the root shell's relative favicon valid after switching to a nested route.
+const favicon = document.querySelector('link[rel="icon"]');
+if (favicon) favicon.href = new URL("../favicon.svg", import.meta.url).href;
 const params = new URLSearchParams(location.search);
 const directorMode = params.get("director") === "1";
 let directorMaxPixels = Number(params.get("maxPixels")) || 0;
@@ -414,7 +418,7 @@ function resetCamera() {
   if (!activeEngine) return;
   cam = { ...activeEngine.defaultCamera };
   userInteracted = false;
-  if (typeof activeEngine.onReset === "function") activeEngine.onReset();
+  if (typeof activeEngine.onReset === "function") activeEngine.onReset(cam);
   updateCard();
 }
 
@@ -1007,6 +1011,8 @@ function updateCard() {
   const isTexgraph = currentEffect.id === "texgraph";
   $("hintLine").textContent = currentEffect.id === "lava"
     ? (lang === "pl" ? "Przeciągnij narzędzie · T termowizja · S porównanie · R od nowa" : "Drag a tool · T thermal · S split · R restart")
+    : currentEffect.id === "ocean"
+    ? (lang === "pl" ? "Przeciągnij, by obrócić · V zmienia widok · F rozglądanie" : "Drag to orbit · V changes view · F looks around")
     : isWaterLive
     ? u.waterClickHint
     : (isShadows ? u.shadowsClickHint : (isCloth ? u.clothClickHint : (isFurLive ? u.furClickHint : (isGlass ? u.glassClickHint : (isClouds ? u.cloudsClickHint : (isGrass ? u.grassClickHint : (isPathtracing ? u.pathtracingClickHint : (isToon ? u.toonClickHint : (isAa ? u.aaClickHint : (isReflections ? u.reflectionsClickHint : (isSurface ? u.surfaceClickHint : (isFog ? u.fogClickHint : (isGi ? u.giClickHint : (isTextures ? u.texturesClickHint : (isPortals ? u.portalsClickHint : (isTonemapping ? u.tonemappingClickHint : (isPixel3d ? u.pixel3dClickHint : (isAnimation ? u.animationClickHint : (isSkin ? u.skinClickHint : (isTerrain ? u.terrainClickHint : (isDestruction ? u.destructionClickHint : (isCollisions ? u.collisionsClickHint : (isAscii ? u.asciiClickHint : (isHd2d ? u.hd2dClickHint : (isDithering ? u.ditheringClickHint : (isMaterials ? u.materialsClickHint : (isPixelwave ? u.pixelwaveClickHint : (isNeon ? u.neonClickHint : (isStyles ? u.stylesClickHint : (isMetaballs ? u.metaballsClickHint : (isBorderlands ? u.borderlandsClickHint : (isSfxgen ? u.sfxgenClickHint : (isVolcano ? u.volcanoClickHint : (isCitadel ? u.citadelClickHint : (isRotoscope ? u.rotoscopeClickHint : (isMusic ? u.musicClickHint : (isShadergraph ? u.shadergraphClickHint : (isCompositor ? u.compositorClickHint : (isTexgraph ? u.texgraphClickHint : (isLightning ? u.lightningClickHint : u.dragHint))))))))))))))))))))))))))))))))))))))));
@@ -1561,7 +1567,7 @@ if (directorMode) {
     },
     resetEffect() {
       if (!activeEngine) return false;
-      if (typeof activeEngine.onReset === "function") activeEngine.onReset();
+      if (typeof activeEngine.onReset === "function") activeEngine.onReset(cam);
       activeEngine.enterStep(currentStepIdx);
       resetCamera();
       return true;

@@ -33,6 +33,8 @@ const ICONS = {
     `<rect x="2" y="9" width="8" height="2" fill="#5c3828"/>` +
     `<rect x="3" y="9" width="6" height="1" fill="#824d36"/>`,
 
+  ocean: `<path fill="#142237" d="M0 0h12v12H0z"/><path fill="#ffb564" d="M7 2h3v3H7z"/><path fill="#1888a9" d="M0 6h2V5h3v1h2v1h3V6h2v6H0z"/><path fill="#90f8ec" d="M0 6h2V5h3v1H2v1H0zm5 0h2v1H5zm2 1h3v1H7zm3-1h2v1h-2zM1 9h3v1H1zm5 1h4v1H6z"/>`,
+
   // Cresting turquoise pixel wave with white seafoam & floating splash drops
   water:
     `<rect x="3" y="2" width="1" height="1" fill="#b8fcff"/>` +

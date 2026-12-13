@@ -89,6 +89,7 @@ const STEP_SCALE = [523.25, 587.33, 659.25, 783.99, 880.00, 987.77, 1174.66, 131
 // Per-scene ambient synthesis profiles across all 26 FX Lab effects
 const SCENE_AMBIENCE = {
   fire:         { kind: "fire",       baseFreq: 175, q: 1.4, gain: 0.24, detail: "crackle" },
+  ocean:        { kind: "wind",       baseFreq: 495, q: 0.53, gain: 0.35 },
   water:        { kind: "water",      baseFreq: 420, q: 1.1, gain: 0.22, detail: "droplet" },
   clouds:       { kind: "wind",       baseFreq: 520, q: 1.8, gain: 0.16, detail: "air" },
   grass:        { kind: "meadow",     baseFreq: 1450, q: 1.6, gain: 0.14, detail: "bird" },
@@ -762,6 +763,23 @@ export function createAudioEngine({ mutedByUrl = false } = {}) {
         playTone(987.77, 0.30, { type: "sine", gain: 0.06, delay: 0.035, bus: sfxGain, wet: 0.45 });
         break;
 
+      case "oceanBreak": {
+        const bus = activeAmb?.oceanFilter || ambMasterGain;
+        playNoiseBurst(2.6, { buf: "brown", filterType: "lowpass", freq: 490, freqEnd: 110, q: 0.65, gain: 0.42, bus, attack: 0.33 });
+        playNoiseBurst(3.1, { buf: "pink", freq: 1800, freqEnd: 330, q: 0.6, gain: 0.56, bus, attack: 0.49 });
+        playNoiseBurst(1.7, { freq: 3600, freqEnd: 1200, q: 0.65, gain: 0.071, delay: 0.1, bus, attack: 0.4 });
+        break;
+      }
+      case "oceanDive": {
+        const bus = ambMasterGain;
+        playNoiseBurst(.74, { buf: "brown", filterType: "lowpass", freq: 930, freqEnd: 105, gain: .43, attack: .064, bus });
+        for (let i=0; i<10; i++) {
+          const f = 230 + Math.random()*420;
+          playTone(f, .045+Math.random()*.076, { type: "sine", freqEnd: f*1.52, gain: .019, delay: Math.random()*.52, bus });
+        }
+        break;
+      }
+
       case "thunderRoll":
         playTone(62, 0.85, { type: "sine", gain: 0.24, freqEnd: 28, bus: sfxGain });
         playNoiseBurst(1.1, { buf: "brown", filterType: "lowpass", freq: 320, freqEnd: 95, q: 0.8, gain: 0.28, bus: sfxGain, attack: 0.08 });
@@ -855,9 +873,19 @@ export function createAudioEngine({ mutedByUrl = false } = {}) {
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, now);
     out.gain.setTargetAtTime(prof.gain, now, 0.28);
-    out.connect(ambMasterGain);
-
     const nodes = [out];
+    // Only the ocean feeds its wind and breakers through this filter.
+    // UI, music and the other labs retain their own signal paths.
+    let oceanFilter;
+    if (curFxId === "ocean") {
+      oceanFilter = ctx.createBiquadFilter();
+      oceanFilter.type = "lowpass";
+      oceanFilter.frequency.value = 16000;
+      oceanFilter.Q.value = -2;
+      oceanFilter.connect(ambMasterGain);
+      nodes.push(oceanFilter);
+    }
+    out.connect(oceanFilter || ambMasterGain);
 
     // Primary textured air / noise bed
     const nSrc = ctx.createBufferSource();
@@ -910,7 +938,7 @@ export function createAudioEngine({ mutedByUrl = false } = {}) {
       }
     }
 
-    activeAmb = { gain: out, nodes, kind: prof.kind };
+    activeAmb = { gain: out, nodes, kind: prof.kind, oceanFilter };
     if (prof.detail === "zap") startZapBed(activeAmb);
 
     // Stochastic micro-details (campfire crackles, water drops, meadow chirps, 24fps film clatter)
@@ -1063,6 +1091,12 @@ export function createAudioEngine({ mutedByUrl = false } = {}) {
     getState,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     unlock,
+    setOceanImmersion(value) {
+      if (!activeAmb?.oceanFilter || activeAmb.immersion === value) return;
+      activeAmb.immersion = value;
+      const hz = 16000 * Math.pow(.011, value);
+      activeAmb.oceanFilter.frequency.setTargetAtTime(hz, ctx.currentTime, .052);
+    },
     setScene(fxId, category, stepIdx = 0) {
       const changed = fxId !== curFxId;
       curFxId = fxId;
