@@ -6,7 +6,7 @@ try {
   const page=await browser.newPage();
   const root=process.argv[2] || "http://127.0.0.1:8643/";
   await page.goto(new URL("effects/ocean/",root).href);
-  const rows=await page.evaluate(async()=>{
+  const rows=await page.evaluate(async cacheColumns=>{
     const {createRenderer,oceanViews}=await import("./flip/render.js");
     const {createOpenWave}=await import("./flip/solve.js");
     const {profiler}=await import("./flip/profile.js");
@@ -25,7 +25,7 @@ try {
       const encoder=device.createCommandEncoder();
       if(i>3)meter.begin(encoder);
       wave.seek(encoder,230+2*i);
-      render(encoder,output,{...oceanViews.side,quality:.7});
+      render(encoder,output,{...oceanViews.side,quality:.7,cacheColumns});
       if(i>3) samples.push(await meter.submit(encoder));
       else device.queue.submit([encoder.finish()]);
     }
@@ -34,6 +34,6 @@ try {
       const values=samples.map(v=>v[pass]||0).sort((a,b)=>a-b);
       return {pass,medianMs:values[16],p90Ms:values[28]};
     });
-  });
+  },process.env.OCEAN_COLUMNS!=="0");
   console.table(rows);
 } finally {await browser.close();}

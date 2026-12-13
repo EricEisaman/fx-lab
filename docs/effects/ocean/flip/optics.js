@@ -1,6 +1,6 @@
 import { secondaryRays } from "./rays.js";
 import { airCoords } from "./aeration.js";
-import { oceanField } from "./sea.js";
+import { oceanField,cachedSea } from "./sea.js";
 import { refreshSteps } from "./seed.js";
 import { body } from "./float.js";
 import { domain, ridgeCoords } from "./domain.js";
@@ -29,7 +29,7 @@ fn hash(p:vec2f) -> f32 {
 }
 `;
 
-export const optics=view+body+ridgeCoords+airCoords+oceanField+secondaryRays + /* wgsl */ `
+export const optics=view+body+ridgeCoords+airCoords+oceanField+cachedSea+secondaryRays + /* wgsl */ `
 var<private> sun:vec3f;
 var<private> light:vec3f;
 const deep=vec3f(.002,.038,.061);
@@ -194,7 +194,7 @@ fn trace(o:vec3f,d:vec3f,sign:f32) -> vec3f {
     var skip=0.;
     var plume=0.;
     if(cam.packet.w>.5) {
-      let sea=fetchSea(p);
+      let sea=marchSea(p);
       sample=sea.liquid;
       boundary=sea.region;
       amount=crestDensity(sea);

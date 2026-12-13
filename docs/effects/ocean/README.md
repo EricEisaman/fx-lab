@@ -42,6 +42,8 @@ Run the CPU checks with `node --test tools/ocean.test.mjs`. With Chrome and Play
 
 Run `node tools/ocean-profile.mjs http://127.0.0.1:8643/` with the same Playwright configuration on adapters supporting `timestamp-query`. It measures 32 frames during impact at 896 × 504 with two substeps per frame. The GPU span covers the first through last timestamp. Per-pass medians can overlap on tile GPUs and should not be added together. Profiling splits compute passes only when requested. Interactive playback requires no timestamp feature.
 
+During adaptive playback below 93% scale, the ray marcher reuses a 768 × 576 map of the local sea level, horizontal offset, packet weight and height scale. The map covers 36 × 27 m. The final surface intersection, normals, lens contact and rays within 70 cm of the eye still sample the original fields. The fluid solver runs independently of this rendering choice. Set `OCEAN_COLUMNS=0` for the profiler to measure the same scene without the map.
+
 ## WebGL2 ocean
 
 ![A navigation buoy riding a breaking wave](../../og-ocean.png)

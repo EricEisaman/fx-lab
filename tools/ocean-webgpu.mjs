@@ -342,6 +342,23 @@ try {
         await pixels.mapAsync(GPUMapMode.READ);
         views.push({frame,...silhouette(new Uint8Array(pixels.getMappedRange()))});
         pixels.unmap();
+        // Compare identical particle and optical quality settings. Only
+        // the coarse ray steps may use the column texture. A shifted lip
+        // here is visible as a jump when the playback scale changes.
+        const edges=[];
+        for(const cacheColumns of [false,true]){
+          const draw=device.createCommandEncoder();
+          render(draw,scene,{...oceanViews.side,quality:.7,cacheColumns});
+          draw.copyTextureToBuffer({texture:scene},{buffer:pixels,bytesPerRow},[width,height]);
+          device.queue.submit([draw.finish()]);
+          await pixels.mapAsync(GPUMapMode.READ);
+          edges.push(silhouette(new Uint8Array(pixels.getMappedRange())));
+          pixels.unmap();
+        }
+        const [direct,cached]=edges;
+        if(Math.hypot(direct.x-cached.x,direct.y-cached.y)>3){
+          throw Error("Column lookup displaced the crest at "+frame);
+        }
       }
       await dst.mapAsync(GPUMapMode.READ);
       const data=dst.getMappedRange();

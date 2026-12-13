@@ -1,4 +1,5 @@
 import { createAtmosphere } from "./atmosphere.js";
+import { createColumns } from "./columns.js";
 import { flight } from "./cinema.js";
 import { timed } from "./profile.js";
 import { createSwimmer } from "./swimmer.js";
@@ -84,7 +85,8 @@ export function createRenderer(device,format,wave) {
   const resources=[{buffer:uniforms},volume.density,device.createSampler({...linear,addressModeW:"repeat"}),
     volume.material,tex.createView(),device.createSampler({...linear,addressModeU:"repeat",addressModeV:"repeat"}),volume.second,sea.view,{buffer:pose},volume.ridge,wave.wake.view,wave.wake.sampler,null,wave.current.view,wave.wake.froth,wave.air.view];
   const atmosphere=createAtmosphere(device,resources);
-  resources.push(atmosphere.sky);
+  const columns=createColumns(device,resources,!!wave.getPacket);
+  resources.push(atmosphere.sky,columns.view);
   const module=device.createShaderModule({label:"Wave optics",code:optics});
   const pipeline=device.createRenderPipeline({
     layout:"auto", vertex:{module,entryPoint:"quad"},
@@ -121,10 +123,13 @@ export function createRenderer(device,format,wave) {
     lastView=key;
     phase=stable ? phase%4+1 : 0;
     previous=time;
+    const adaptive=!!packet && cam.quality<.93;
+    const cacheColumns=adaptive && cam.cacheColumns!==false;
     const poseData=camera(cam,wave.time,width,height,packet,sea,sky,elapsed);
+    poseData[27]=+cacheColumns;
     poseData[39]=phase;
     device.queue.writeBuffer(uniforms,0,poseData);
-    const preview=packet && cam.quality<.93 && wave.time>0;
+    const preview=adaptive && wave.time>0;
     if(last!==wave.time || index!==packet?.index || compact!==preview) {
       compact=preview;
       index=packet?.index;
@@ -132,6 +137,7 @@ export function createRenderer(device,format,wave) {
       last=wave.time;
     }
     atmosphere.update(encoder);
+    if(cacheColumns) columns.update(encoder);
     if(buoy) {
       swimmer(encoder,cam.swim);
       buoy.prepare(encoder);

@@ -56,7 +56,7 @@ fn nextWave(o:vec3f,d:vec3f,limit:f32) -> vec4f {
   for(var k=0;k<11 && t<limit;k+=stride){
     let p=o+t*d;
     if(p.y>4.8 && d.y>0.){break;}
-    let v=fetchSea(p);
+    let v=marchSea(p);
     let opaque=smoothstep(iso-.035,iso+.31,v.liquid.x)
       *smoothstep(.10,.36,t)*smoothstep(.0,.32,limit-t);
     if(opaque>coverage){

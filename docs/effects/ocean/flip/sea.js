@@ -219,9 +219,10 @@ struct SeaSample { liquid:vec4f, region:f32, height:f32, point:vec3f }
 fn fetchSea(p:vec3f) -> SeaSample {
   let xz=localXZ(p.xz);
   let oceanY=swell(p.xz).x;
-  let mask=packetMask(xz);
-  let y=p.y-oceanY;
-  let scale=select(1.,columnScale(oceanY,p.xz),y>0.);
+  return columnSample(xz,p.y-oceanY,packetMask(xz),columnScale(oceanY,p.xz));
+}
+fn columnSample(xz:vec2f,y:f32,mask:f32,above:f32) -> SeaSample {
+  let scale=select(1.,above,y>0.);
   let local=vec3f(xz.x,y/(max(.12,mask)*scale),xz.y);
   let base=clamp(iso-y/.34,0.,1.);
   var fluid=vec4f(base,0.,0.,0.);
@@ -235,5 +236,21 @@ fn fetchSea(p:vec3f) -> SeaSample {
 fn wetGlass(rel:vec3f) -> bool {
   let p=cam.eye+rel*(glass/max(.02,dot(rel,cam.forward)));
   return fetchSea(p).liquid.x>iso;
+}
+`;
+
+export const columnBounds=/* wgsl */ `
+const mapExtent=vec2f(36.,27.);
+`;
+
+export const cachedSea=columnBounds+/* wgsl */ `
+@group(0) @binding(17) var columnMap:texture_2d<f32>;
+fn marchSea(p:vec3f) -> SeaSample {
+  let delta=p-cam.eye;
+  let uv=p.xz/mapExtent+.5;
+  if(cam.waves.w<.5 || dot(delta,delta)<.49 ||
+      any(abs(uv-.5)>vec2f(.497))) {return fetchSea(p);}
+  let a=textureSampleLevel(columnMap,field,uv,0.);
+  return columnSample(vec2f(a.y,p.z),p.y-a.x,a.z,a.w);
 }
 `;
